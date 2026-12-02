@@ -1,0 +1,67 @@
+name: ci
+
+on:
+  pull_request:
+  push:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+          - os: macos-15
+          - os: windows-2025
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install AOT prerequisites
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends clang zlib1g-dev
+      - name: Set published binary dir
+        shell: bash
+        run: echo "DWA_PUBLISHED_DIR=$RUNNER_TEMP/dwa-out" >> "$GITHUB_ENV"
+      - name: Publish client binary for relay tests
+        shell: bash
+        run: dotnet publish src/Dwa.Client -c Release -o "$DWA_PUBLISHED_DIR"
+      - name: Verify published binary exists
+        shell: bash
+        run: |
+          exe="$DWA_PUBLISHED_DIR/dwa"
+          [ "$RUNNER_OS" = Windows ] && exe="$exe.exe"
+          [ -f "$exe" ] || { echo "published binary missing: $exe" >&2; exit 1; }
+      - name: Publish join service and fail on trim and AOT warnings
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          dotnet publish src/Dwa.Join -c Release -r linux-x64 -o "$RUNNER_TEMP/join-out" 2>&1 | tee join-publish.log
+          if grep -E 'warning IL[23][0-9]{3}' join-publish.log; then
+            echo "trim/AOT warnings found" >&2
+            exit 1
+          fi
+      - name: Start dev stack
+        if: runner.os == 'Linux'
+        shell: bash
+        run: bash dev/up.sh | grep '^export ' | sed 's/^export //' >> "$GITHUB_ENV"
+      - name: dotnet test
+        run: dotnet test dw-agents.slnx -c Release
+      - name: UI and launcher tests
+        shell: bash
+        run: node --test src/Dwa.Client/Ui/md.test.mjs npm/agents/launcher.test.mjs
+      - name: Deploy smoke
+        if: runner.os == 'Linux'
+        run: bash deploy/smoke.sh
+      - name: Dev stack logs on failure
+        if: failure() && runner.os == 'Linux'
+        run: docker compose -p dwa-dev -f dev/compose.yaml --env-file dev/.secrets/.env logs --tail 200

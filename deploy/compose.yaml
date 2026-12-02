@@ -1,0 +1,172 @@
+name: dwa
+
+services:
+  caddy:
+    image: caddy:2.10.2
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    cap_add:
+      - NET_BIND_SERVICE
+    read_only: true
+    tmpfs:
+      - /tmp
+      - /config
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      DWA_DOMAIN: "${DWA_DOMAIN:?set DWA_DOMAIN in .env}"
+      DWA_TLS: "${DWA_TLS:-}"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddydata:/data
+    depends_on:
+      join:
+        condition: service_healthy
+      dotwire:
+        condition: service_healthy
+
+  join:
+    image: ${JOIN_IMAGE:-ghcr.io/pasztor-mark/dw-agents-join:${DWA_VERSION:-latest}}
+    restart: unless-stopped
+    user: "1654:1654"
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    read_only: true
+    tmpfs:
+      - /tmp
+    environment:
+      Dwa__DotwireUrl: "http://dotwire:8080"
+      Dwa__DataPath: "/data/state.json"
+      Dwa__OperatorKey: "${Dwa__OperatorKey:?set Dwa__OperatorKey in .env}"
+      Dwa__PrivateKeyPem: "${Dwa__PrivateKeyPem:?set Dwa__PrivateKeyPem in .env}"
+    volumes:
+      - joindata:/data
+    healthcheck:
+      test: ["CMD", "/app/dwa-join", "--healthcheck"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    depends_on:
+      volume-init:
+        condition: service_completed_successfully
+      dotwire:
+        condition: service_healthy
+
+  dotwire:
+    image: ghcr.io/pasztor-mark/dotwire:0.6.0
+    restart: unless-stopped
+    user: "1654:1654"
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    read_only: true
+    tmpfs:
+      - /tmp
+    environment:
+      DOTNET_gcServer: "1"
+      DOTNET_GCDynamicAdaptationMode: "1"
+      AllowedHosts: "${DWA_DOMAIN:?set DWA_DOMAIN in .env};dotwire;127.0.0.1"
+      Cors__AllowedOrigins__0: "https://${DWA_DOMAIN}"
+      ConnectionStrings__PostgresMigrator: "Host=postgres;Port=5432;Database=dotwire;Username=dotwire;Password=${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}"
+      ConnectionStrings__PostgresWrite: "Host=postgres;Port=5432;Database=dotwire;Username=dotwire_app;Password=${POSTGRES_APP_PASSWORD:?set POSTGRES_APP_PASSWORD in .env}"
+      ConnectionStrings__PostgresRead: "Host=postgres;Port=5432;Database=dotwire;Username=dotwire_app;Password=${POSTGRES_APP_PASSWORD:?set POSTGRES_APP_PASSWORD in .env};Pooling=true;Minimum Pool Size=20;Maximum Pool Size=100"
+      Postgres__AppRolePassword: "${POSTGRES_APP_PASSWORD:?set POSTGRES_APP_PASSWORD in .env}"
+      Dotwire__Role: "All"
+      Dotwire__Encryption__ActiveKeyId: "k1"
+      Dotwire__Encryption__Keys__k1: "${Dotwire__Encryption__Keys__k1:?set Dotwire__Encryption__Keys__k1 in .env}"
+      Dotwire__DisableDebugLogging: "true"
+      Dotwire__DisableMetrics: "true"
+      Dotwire__Sse__Enabled: "true"
+      Nats__Url: "nats://nats:4222"
+      Auth__Issuer: "dwa-join"
+      Auth__Audience: "dotwire"
+      Auth__Keys__dwa: "${Auth__Keys__dwa:?set Auth__Keys__dwa in .env}"
+      Auth__MaxTokenLifetimeMinutes: "15"
+    ulimits:
+      nofile:
+        soft: 65536
+        hard: 65536
+    healthcheck:
+      test: ["CMD", "/app/dotwire", "--healthcheck"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    depends_on:
+      postgres:
+        condition: service_healthy
+      nats:
+        condition: service_healthy
+
+  postgres:
+    image: timescale/timescaledb:2.32.0-pg17
+    restart: unless-stopped
+    command: ["postgres", "-c", "shared_buffers=256MB", "-c", "work_mem=16MB", "-c", "max_connections=200"]
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - SETUID
+      - SETGID
+      - DAC_OVERRIDE
+      - FOWNER
+    environment:
+      POSTGRES_DB: dotwire
+      POSTGRES_USER: dotwire
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U dotwire -d dotwire"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  volume-init:
+    image: nats:2.15.3-alpine
+    entrypoint: ["sh", "-c", "chown 1000:1000 /nats && chown 1654:1654 /join"]
+    user: "0:0"
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+    volumes:
+      - natsdata:/nats
+      - joindata:/join
+
+  nats:
+    image: nats:2.15.3-alpine
+    restart: unless-stopped
+    command: ["-js", "-sd", "/data", "-m", "8222"]
+    user: "1000:1000"
+    depends_on:
+      volume-init:
+        condition: service_completed_successfully
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    volumes:
+      - natsdata:/data
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O-", "http://localhost:8222/healthz"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  pgdata:
+  natsdata:
+  joindata:
+  caddydata:

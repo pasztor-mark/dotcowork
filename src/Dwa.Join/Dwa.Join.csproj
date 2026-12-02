@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <AssemblyName>dwa-join</AssemblyName>
+    <RootNamespace>Dwa.Join</RootNamespace>
+    <PublishAot>true</PublishAot>
+    <JsonSerializerIsReflectionEnabledByDefault>false</JsonSerializerIsReflectionEnabledByDefault>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Dotwire.Host" Version="0.6.0" />
+    <ProjectReference Include="..\Dwa.Protocol\Dwa.Protocol.csproj" />
+  </ItemGroup>
+</Project>

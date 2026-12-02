@@ -1,0 +1,23 @@
+{
+	skip_install_trust
+}
+
+{$DWA_DOMAIN} {
+	{$DWA_TLS}
+	header Strict-Transport-Security "max-age=31536000"
+
+	handle /v1/* {
+		reverse_proxy join:8081
+	}
+
+	@dw path_regexp ^/rooms/[0-9a-f-]{36}/(events|messages)$
+	handle @dw {
+		reverse_proxy dotwire:8080 {
+			flush_interval -1
+		}
+	}
+
+	handle {
+		respond 404
+	}
+}

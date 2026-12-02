@@ -1,0 +1,14 @@
+{
+  "name": "@dotwire/agents-__PLATFORM__",
+  "version": "__VERSION__",
+  "description": "dw-agents prebuilt binary for __PLATFORM__",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/pasztor-mark/dw-agents.git"
+  },
+  "os": ["__OS__"],
+  "cpu": ["__CPU__"],
+  "files": ["bin/"],
+  "preferUnplugged": true
+}

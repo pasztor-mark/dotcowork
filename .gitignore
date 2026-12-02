@@ -1,0 +1,15 @@
+bin/
+!npm/agents/bin/
+!plugin/bin/
+obj/
+dev/.secrets/
+deploy/.env
+deploy/secrets/
+*.user
+node_modules/
+npm/**/bin/dwa*
+!npm/**/bin/dwa.js
+plugin/bin/dwa-*
+npm/out/
+docs/spikes
+docs/superpowers

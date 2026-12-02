@@ -1,0 +1,8 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Dwa.Protocol/Dwa.Protocol.csproj" />
+    <Project Path="src/Dwa.Client/Dwa.Client.csproj" />
+    <Project Path="src/Dwa.Join/Dwa.Join.csproj" />
+    <Project Path="src/Dwa.Tests/Dwa.Tests.csproj" />
+  </Folder>
+</Solution>

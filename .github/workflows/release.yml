@@ -1,0 +1,195 @@
+name: release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions: {}
+
+jobs:
+  guard:
+    runs-on: ubuntu-24.04
+    permissions: {}
+    steps:
+      - name: Require a v<semver> tag
+        run: |
+          if ! [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "tag $GITHUB_REF_NAME is not v<major>.<minor>.<patch>" >&2
+            exit 1
+          fi
+
+  build:
+    needs: guard
+    name: build (${{ matrix.rid }})
+    runs-on: ${{ matrix.runner }}
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - rid: osx-arm64
+            runner: macos-15
+            target: darwin-arm64
+          - rid: osx-x64
+            runner: macos-15-intel
+            target: darwin-x64
+          - rid: linux-x64
+            runner: ubuntu-24.04
+            target: linux-x64
+          - rid: linux-arm64
+            runner: ubuntu-24.04-arm
+            target: linux-arm64
+          - rid: win-x64
+            runner: windows-2025
+            target: win32-x64
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - name: Install AOT prerequisites
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends clang zlib1g-dev
+      - name: Publish
+        shell: bash
+        run: dotnet publish src/Dwa.Client -c Release -r "${{ matrix.rid }}" -o publish 2>&1 | tee publish.log
+      - name: Fail on trim and AOT warnings
+        shell: bash
+        run: |
+          if grep -E 'warning IL[23][0-9]{3}' publish.log; then
+            echo "trim/AOT warnings found" >&2
+            exit 1
+          fi
+      - name: Stage binary
+        shell: bash
+        run: |
+          mkdir dist
+          ext=""
+          [ "${{ matrix.rid }}" = win-x64 ] && ext=".exe"
+          cp "publish/dwa$ext" "dist/dwa-${{ matrix.target }}$ext"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dwa-${{ matrix.target }}
+          path: dist/*
+          if-no-files-found: error
+
+  assemble:
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: dwa-*
+          path: dist
+          merge-multiple: true
+      - name: Copy binaries into the plugin and set version
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          cp dist/dwa-* plugin/bin/
+          chmod 755 plugin/bin/dwa plugin/bin/dwa-*
+          node -e '
+          const fs = require("fs");
+          const f = "plugin/.claude-plugin/plugin.json";
+          const p = JSON.parse(fs.readFileSync(f, "utf8"));
+          p.version = process.argv[1];
+          fs.writeFileSync(f, JSON.stringify(p, null, 2) + "\n");
+          ' "$version"
+      - name: Commit to release branch and tag
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -B release
+          git add -f plugin/bin plugin/.claude-plugin/plugin.json
+          git commit -m "plugin ${version}"
+          git tag "plugin-v${version}"
+          git push --force origin release "plugin-v${version}"
+
+  npm:
+    needs: assemble
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          registry-url: https://registry.npmjs.org
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: dwa-*
+          path: dist
+          merge-multiple: true
+      - name: Stage packages
+        run: bash npm/stage.sh "${GITHUB_REF_NAME#v}" dist
+      - name: Publish
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          for d in npm/out/agents-* npm/out/agents; do
+            name="$(node -p "require('./$d/package.json').name")"
+            if npm view "$name@$version" version >/dev/null 2>&1; then
+              echo "$name@$version already published, skipping"
+              continue
+            fi
+            (cd "$d" && npm publish --provenance --access public)
+          done
+
+  join-check:
+    needs: guard
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - name: Install AOT prerequisites
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends clang zlib1g-dev
+      - name: Publish join service and fail on trim and AOT warnings
+        shell: bash
+        run: |
+          dotnet publish src/Dwa.Join -c Release -r linux-x64 -o join-out 2>&1 | tee join-publish.log
+          if grep -E 'warning IL[23][0-9]{3}' join-publish.log; then
+            echo "trim/AOT warnings found" >&2
+            exit 1
+          fi
+
+  image:
+    needs: [assemble, join-check]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Compute version
+        id: v
+        run: echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: src/Dwa.Join/Dockerfile
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: |
+            ghcr.io/pasztor-mark/dw-agents-join:${{ steps.v.outputs.version }}
+            ghcr.io/pasztor-mark/dw-agents-join:latest

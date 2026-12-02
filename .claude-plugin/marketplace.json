@@ -1,0 +1,23 @@
+{
+  "name": "dw-agents",
+  "owner": {
+    "name": "pasztor-mark"
+  },
+  "metadata": {
+    "description": "Coordination rooms for Claude Code sessions: E2E-encrypted, lane-aware task backlog with first-claim-wins file claims."
+  },
+  "plugins": [
+    {
+      "name": "dw-agents",
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/pasztor-mark/dw-agents.git",
+        "path": "plugin",
+        "ref": "release"
+      },
+      "description": "Joins Claude Code sessions to a dw-agents room: MCP tools, hooks, /room command and the dwa-agent skill.",
+      "version": "1.0.0",
+      "license": "Apache-2.0"
+    }
+  ]
+}
