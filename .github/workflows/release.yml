@@ -106,8 +106,9 @@ jobs:
           version="${GITHUB_REF_NAME#v}"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git checkout -B release
-          git add -f plugin/bin plugin/.claude-plugin/plugin.json
+          git checkout --orphan release
+          git rm -rf --cached -q .
+          git add -f plugin
           git commit -m "plugin ${version}"
           git tag "plugin-v${version}"
           git push --force origin release "plugin-v${version}"
