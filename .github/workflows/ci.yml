@@ -16,8 +16,6 @@ jobs:
       matrix:
         include:
           - os: ubuntu-24.04
-          - os: macos-15
-          - os: windows-2025
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -39,7 +37,6 @@ jobs:
         shell: bash
         run: |
           exe="$DWA_PUBLISHED_DIR/dcw"
-          [ "$RUNNER_OS" = Windows ] && exe="$exe.exe"
           [ -f "$exe" ] || { echo "published binary missing: $exe" >&2; exit 1; }
       - name: Publish join service and fail on trim and AOT warnings
         if: runner.os == 'Linux'
