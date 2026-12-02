@@ -41,4 +41,39 @@ public class GitProbeTests : IDisposable
         Assert.Null(probe.RepoRoot(_dir));
         Assert.ThrowsAny<Exception>(() => probe.RepoRoot(Path.Combine(_dir, "missing")));
     }
+
+    [Fact]
+    public void MainRoot_FromLinkedWorktree_ReturnsMainCheckout()
+    {
+        var main = Path.Combine(_dir, "main");
+        Directory.CreateDirectory(main);
+        Git(main, "init", "-q");
+        File.WriteAllText(Path.Combine(main, "a.txt"), "a");
+        Git(main, "add", "a.txt");
+        Git(main, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "init");
+        var wt = Path.Combine(_dir, "wt");
+        Git(main, "worktree", "add", "-q", wt);
+        var probe = new GitProbe();
+        var expected = probe.ResolvedRoot(main);
+        Assert.Equal(expected, probe.MainRoot(wt));
+        Assert.Equal(expected, probe.MainRoot(main));
+        Assert.Null(probe.MainRoot(_dir));
+    }
+
+    [Fact]
+    public void IsLinkedWorktree_LinkedMainAndNotARepo()
+    {
+        var main = Path.Combine(_dir, "main");
+        Directory.CreateDirectory(main);
+        Git(main, "init", "-q");
+        File.WriteAllText(Path.Combine(main, "a.txt"), "a");
+        Git(main, "add", "a.txt");
+        Git(main, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "init");
+        var wt = Path.Combine(_dir, "wt");
+        Git(main, "worktree", "add", "-q", wt);
+        var probe = new GitProbe();
+        Assert.True(probe.IsLinkedWorktree(wt));
+        Assert.False(probe.IsLinkedWorktree(main));
+        Assert.False(probe.IsLinkedWorktree(_dir));
+    }
 }

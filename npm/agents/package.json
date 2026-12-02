@@ -1,14 +1,14 @@
 {
-  "name": "@dotwire/agents",
+  "name": "dotcowork",
   "version": "0.0.0",
-  "description": "E2E-encrypted coordination room for Claude Code sessions (dw-agents CLI)",
+  "description": "E2E-encrypted coordination room for Claude Code sessions (dotcowork CLI)",
   "license": "Apache-2.0",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/pasztor-mark/dw-agents.git"
+    "url": "git+https://github.com/pasztor-mark/dotcowork.git"
   },
   "bin": {
-    "dwa": "bin/dwa.js"
+    "dcw": "bin/dcw.js"
   },
   "files": [
     "bin/"
@@ -17,10 +17,10 @@
     "node": ">=18"
   },
   "optionalDependencies": {
-    "@dotwire/agents-darwin-arm64": "0.0.0",
-    "@dotwire/agents-darwin-x64": "0.0.0",
-    "@dotwire/agents-linux-x64": "0.0.0",
-    "@dotwire/agents-linux-arm64": "0.0.0",
-    "@dotwire/agents-win32-x64": "0.0.0"
+    "dotcowork-darwin-arm64": "0.0.0",
+    "dotcowork-darwin-x64": "0.0.0",
+    "dotcowork-linux-x64": "0.0.0",
+    "dotcowork-linux-arm64": "0.0.0",
+    "dotcowork-win32-x64": "0.0.0"
   }
 }

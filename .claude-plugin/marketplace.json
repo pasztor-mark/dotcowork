@@ -1,5 +1,5 @@
 {
-  "name": "dw-agents",
+  "name": "dotcowork",
   "owner": {
     "name": "pasztor-mark"
   },
@@ -8,14 +8,14 @@
   },
   "plugins": [
     {
-      "name": "dw-agents",
+      "name": "dotcowork",
       "source": {
         "source": "git-subdir",
-        "url": "https://github.com/pasztor-mark/dw-agents.git",
+        "url": "https://github.com/pasztor-mark/dotcowork.git",
         "path": "plugin",
         "ref": "release"
       },
-      "description": "Joins Claude Code sessions to a dw-agents room: MCP tools, hooks, /room command and the dwa-agent skill.",
+      "description": "Joins Claude Code sessions to a dotcowork room: MCP tools, hooks, /room command and the dotcowork skill.",
       "version": "1.0.0",
       "license": "Apache-2.0"
     }

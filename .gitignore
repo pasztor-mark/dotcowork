@@ -7,9 +7,10 @@ deploy/.env
 deploy/secrets/
 *.user
 node_modules/
-npm/**/bin/dwa*
-!npm/**/bin/dwa.js
-plugin/bin/dwa-*
+npm/**/bin/dcw*
+!npm/**/bin/dcw.js
+plugin/bin/dcw-*
 npm/out/
 docs/spikes
 docs/superpowers
+docs/private/

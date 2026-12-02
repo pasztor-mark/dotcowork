@@ -32,6 +32,8 @@ public class CliTests
         public string ClaudeList { get; set; } = "";
         public int ClaudeInstallCode { get; set; }
         public List<string> Prompts { get; } = [];
+        public List<string> Copied { get; } = [];
+        public bool ClipboardWorks { get; set; } = true;
 
         public Scratch(bool git = true)
         {
@@ -76,6 +78,11 @@ public class CliTests
                 return Task.FromResult<(int, string)?>(args[1] == "list" ? (0, ClaudeList) : (ClaudeInstallCode, "boom"));
             },
             StartSession = start ?? ((_, _) => throw new InvalidOperationException("no session expected")),
+            CopyToClipboard = t =>
+            {
+                Copied.Add(t);
+                return ClipboardWorks;
+            },
         };
 
         public Task<int> Run(CliEnv env, params string[] args) => Commands.RunAsync(args, env, CancellationToken.None);
@@ -101,7 +108,7 @@ public class CliTests
     private static (int Code, string Out, string Err) RunDwa(string[] args, Dictionary<string, string?> env)
     {
         var psi = new ProcessStartInfo("dotnet") { RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true };
-        psi.ArgumentList.Add(Path.Combine(AppContext.BaseDirectory, "dwa.dll"));
+        psi.ArgumentList.Add(Path.Combine(AppContext.BaseDirectory, "dcw.dll"));
         foreach (var a in args) psi.ArgumentList.Add(a);
         foreach (var (k, v) in env)
             if (v is null) psi.Environment.Remove(k);
@@ -284,10 +291,10 @@ public class CliTests
         Assert.True(code == 0, s.Err.ToString());
         Assert.Contains(".claude/dwa.json", File.ReadAllText(Path.Combine(s.Cwd, ".gitignore")));
         Assert.Equal(
-            [["plugin", "list"], ["plugin", "marketplace", "add", "pasztor-mark/dw-agents"], ["plugin", "install", "dw-agents@dw-agents"]],
+            [["plugin", "list"], ["plugin", "marketplace", "add", "pasztor-mark/dotcowork"], ["plugin", "install", "dotcowork@dotcowork"]],
             s.ClaudeCalls);
         var shown = s.Out.ToString();
-        Assert.Contains("claude plugin marketplace add pasztor-mark/dw-agents", shown);
+        Assert.Contains("claude plugin marketplace add pasztor-mark/dotcowork", shown);
         Assert.Contains("""{"statusLine":{"type":"command","command":"\"/opt/dwa/dwa\" status","refreshInterval":5}}""", shown);
         Assert.Equal("\"/opt/dwa/dwa\" status", JsonNode.Parse(File.ReadAllText(s.Settings))!["statusLine"]!["command"]!.GetValue<string>());
     }
@@ -418,7 +425,7 @@ public class CliTests
     public async Task EnsurePlugin_AlreadyInstalled_RunsNothing()
     {
         using var s = new Scratch();
-        s.ClaudeList = "  dw-agents@dw-agents  enabled";
+        s.ClaudeList = "  dotcowork@dotcowork  enabled";
         await Onboarding.EnsurePluginAsync(s.Env(), CancellationToken.None);
         Assert.Equal([["plugin", "list"]], s.ClaudeCalls);
     }
@@ -429,7 +436,7 @@ public class CliTests
         using var s = new Scratch();
         await Onboarding.EnsurePluginAsync(s.Env(), CancellationToken.None);
         Assert.Equal([["plugin", "list"]], s.ClaudeCalls);
-        Assert.Contains("claude plugin install dw-agents@dw-agents", s.Out.ToString());
+        Assert.Contains("claude plugin install dotcowork@dotcowork", s.Out.ToString());
     }
 
     [Fact]
@@ -496,6 +503,77 @@ public class CliTests
     }
 
     [Fact]
+    public async Task Invite_CopiesMessage_PrintsNoLink()
+    {
+        using var s = new Scratch();
+        var secrets = Secrets("mark");
+        Bind(s, secrets);
+        var link = new InviteLink(secrets.Server, secrets.RoomId, secrets.RoomSecret).ToString();
+        Assert.Equal(0, await s.Run(s.Env(interactive: false), "invite"));
+        var message = Assert.Single(s.Copied);
+        Assert.Contains("npx dotcowork@", message);
+        Assert.Contains($"join '{link}'", message);
+        Assert.Contains("I'll send the room password separately.", message);
+        Assert.Equal($"Invite for \"hackroom\" copied to the clipboard. Send the password separately.{Environment.NewLine}", s.Out.ToString());
+        Assert.DoesNotContain(link, s.Out.ToString());
+        Assert.DoesNotContain(link, s.Err.ToString());
+    }
+
+    [Fact]
+    public async Task Invite_NoClipboard_HintsPrint()
+    {
+        using var s = new Scratch();
+        var secrets = Secrets("mark");
+        Bind(s, secrets);
+        s.ClipboardWorks = false;
+        Assert.Equal(1, await s.Run(s.Env(), "invite"));
+        Assert.Contains("dcw invite --print", s.Err.ToString());
+        var link = new InviteLink(secrets.Server, secrets.RoomId, secrets.RoomSecret).ToString();
+        Assert.DoesNotContain(link, s.Out.ToString());
+        Assert.DoesNotContain(link, s.Err.ToString());
+    }
+
+    [Fact]
+    public async Task Invite_Print_NeedsTty()
+    {
+        using var s = new Scratch();
+        Bind(s, Secrets("mark"));
+        Assert.Equal(3, await s.Run(s.Env(interactive: false), "invite", "--print"));
+        Assert.Empty(s.Copied);
+        Assert.Contains("This command needs an interactive terminal.", s.Err.ToString());
+    }
+
+    [Fact]
+    public async Task Invite_Print_Tty_PrintsMessage()
+    {
+        using var s = new Scratch();
+        var secrets = Secrets("mark");
+        Bind(s, secrets);
+        var link = new InviteLink(secrets.Server, secrets.RoomId, secrets.RoomSecret).ToString();
+        Assert.Equal(0, await s.Run(s.Env(), "invite", "--print"));
+        Assert.Contains(link, s.Out.ToString());
+        Assert.Empty(s.Copied);
+    }
+
+    [Fact]
+    public async Task Invite_NotBound_Error()
+    {
+        using var s = new Scratch();
+        Assert.Equal(1, await s.Run(s.Env(), "invite"));
+        Assert.Contains("dcw join <link>", s.Err.ToString());
+        Assert.Empty(s.Copied);
+    }
+
+    [Fact]
+    public async Task Invite_BadArgs_Usage()
+    {
+        using var s = new Scratch();
+        Assert.Equal(2, await s.Run(s.Env(), "invite", "x"));
+        Assert.Contains("usage: dcw invite [--print]", s.Err.ToString());
+        Assert.Empty(s.Copied);
+    }
+
+    [Fact]
     public async Task Leave_FromWorktree_DeletesMainRepoBinding()
     {
         using var s = new Scratch();
@@ -552,7 +630,7 @@ public class CliTests
         var code = await s.Run(s.Env(f.Server.CreateHandler()), "create", "--server", f.Server.BaseAddress.ToString(), "--name", "r");
         Assert.True(code == 0, s.Err.ToString());
         Assert.Equal(
-            [["plugin", "list"], ["plugin", "marketplace", "add", "pasztor-mark/dw-agents"], ["plugin", "install", "dw-agents@dw-agents"]],
+            [["plugin", "list"], ["plugin", "marketplace", "add", "pasztor-mark/dotcowork"], ["plugin", "install", "dotcowork@dotcowork"]],
             s.ClaudeCalls);
         Assert.Equal("\"/opt/dwa/dwa\" status", JsonNode.Parse(File.ReadAllText(s.Settings))!["statusLine"]!["command"]!.GetValue<string>());
     }

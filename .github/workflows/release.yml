@@ -68,10 +68,10 @@ jobs:
           mkdir dist
           ext=""
           [ "${{ matrix.rid }}" = win-x64 ] && ext=".exe"
-          cp "publish/dwa$ext" "dist/dwa-${{ matrix.target }}$ext"
+          cp "publish/dcw$ext" "dist/dcw-${{ matrix.target }}$ext"
       - uses: actions/upload-artifact@v4
         with:
-          name: dwa-${{ matrix.target }}
+          name: dcw-${{ matrix.target }}
           path: dist/*
           if-no-files-found: error
 
@@ -86,14 +86,14 @@ jobs:
           fetch-depth: 0
       - uses: actions/download-artifact@v4
         with:
-          pattern: dwa-*
+          pattern: dcw-*
           path: dist
           merge-multiple: true
       - name: Copy binaries into the plugin and set version
         run: |
           version="${GITHUB_REF_NAME#v}"
-          cp dist/dwa-* plugin/bin/
-          chmod 755 plugin/bin/dwa plugin/bin/dwa-*
+          cp dist/dcw-* plugin/bin/
+          chmod 755 plugin/bin/dcw plugin/bin/dcw-*
           node -e '
           const fs = require("fs");
           const f = "plugin/.claude-plugin/plugin.json";
@@ -126,7 +126,7 @@ jobs:
           registry-url: https://registry.npmjs.org
       - uses: actions/download-artifact@v4
         with:
-          pattern: dwa-*
+          pattern: dcw-*
           path: dist
           merge-multiple: true
       - name: Stage packages
@@ -191,5 +191,5 @@ jobs:
           platforms: linux/amd64,linux/arm64
           push: true
           tags: |
-            ghcr.io/pasztor-mark/dw-agents-join:${{ steps.v.outputs.version }}
-            ghcr.io/pasztor-mark/dw-agents-join:latest
+            ghcr.io/pasztor-mark/dotcowork-join:${{ steps.v.outputs.version }}
+            ghcr.io/pasztor-mark/dotcowork-join:latest

@@ -3,7 +3,7 @@
     "SessionStart": [
       {
         "hooks": [
-          { "type": "command", "command": "\"${CLAUDE_PLUGIN_ROOT}/bin/dwa\" hook SessionStart" }
+          { "type": "command", "command": "\"${CLAUDE_PLUGIN_ROOT}/bin/dcw\" hook SessionStart" }
         ]
       }
     ],
@@ -11,7 +11,7 @@
       {
         "matcher": "*",
         "hooks": [
-          { "type": "command", "command": "\"${CLAUDE_PLUGIN_ROOT}/bin/dwa\" hook PreToolUse", "timeout": 10 }
+          { "type": "command", "command": "\"${CLAUDE_PLUGIN_ROOT}/bin/dcw\" hook PreToolUse", "timeout": 10 }
         ]
       }
     ],
@@ -19,33 +19,33 @@
       {
         "matcher": "*",
         "hooks": [
-          { "type": "command", "command": "\"${CLAUDE_PLUGIN_ROOT}/bin/dwa\" hook PostToolUse" }
+          { "type": "command", "command": "\"${CLAUDE_PLUGIN_ROOT}/bin/dcw\" hook PostToolUse" }
         ]
       }
     ],
     "UserPromptSubmit": [
       {
         "hooks": [
-          { "type": "command", "command": "\"${CLAUDE_PLUGIN_ROOT}/bin/dwa\" hook UserPromptSubmit" }
+          { "type": "command", "command": "\"${CLAUDE_PLUGIN_ROOT}/bin/dcw\" hook UserPromptSubmit" }
         ]
       }
     ],
     "Stop": [
       {
         "hooks": [
-          { "type": "command", "command": "\"${CLAUDE_PLUGIN_ROOT}/bin/dwa\" hook Stop", "timeout": 15 }
+          { "type": "command", "command": "\"${CLAUDE_PLUGIN_ROOT}/bin/dcw\" hook Stop", "timeout": 15 }
         ]
       },
       {
         "hooks": [
-          { "type": "command", "command": "\"${CLAUDE_PLUGIN_ROOT}/bin/dwa\" hook wait", "async": true, "asyncRewake": true }
+          { "type": "command", "command": "\"${CLAUDE_PLUGIN_ROOT}/bin/dcw\" hook wait", "async": true, "asyncRewake": true }
         ]
       }
     ],
     "SessionEnd": [
       {
         "hooks": [
-          { "type": "command", "command": "\"${CLAUDE_PLUGIN_ROOT}/bin/dwa\" hook SessionEnd" }
+          { "type": "command", "command": "\"${CLAUDE_PLUGIN_ROOT}/bin/dcw\" hook SessionEnd" }
         ]
       }
     ]

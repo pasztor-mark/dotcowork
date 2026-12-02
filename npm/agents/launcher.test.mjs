@@ -6,9 +6,9 @@ import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const launcher = join(dirname(fileURLToPath(import.meta.url)), "bin", "dwa.js");
+const launcher = join(dirname(fileURLToPath(import.meta.url)), "bin", "dcw.js");
 const plat = `${process.platform}-${process.arch}`;
-const exe = process.platform === "win32" ? "dwa.exe" : "dwa";
+const exe = process.platform === "win32" ? "dcw.exe" : "dcw";
 
 function run(nodePath, ...args) {
   return spawnSync(process.execPath, [launcher, ...args], {
@@ -19,9 +19,9 @@ function run(nodePath, ...args) {
 
 test("forwards args to the platform binary and exits with its code", { skip: process.platform === "win32" }, () => {
   const root = mkdtempSync(join(tmpdir(), "dwa-launcher-"));
-  const pkg = join(root, "@dotwire", `agents-${plat}`);
+  const pkg = join(root, `dotcowork-${plat}`);
   mkdirSync(join(pkg, "bin"), { recursive: true });
-  writeFileSync(join(pkg, "package.json"), JSON.stringify({ name: `@dotwire/agents-${plat}`, version: "0.0.0" }));
+  writeFileSync(join(pkg, "package.json"), JSON.stringify({ name: `dotcowork-${plat}`, version: "0.0.0" }));
   const bin = join(pkg, "bin", exe);
   writeFileSync(bin, '#!/bin/sh\necho "args: $*"\nexit 3\n');
   chmodSync(bin, 0o755);

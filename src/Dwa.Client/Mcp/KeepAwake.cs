@@ -61,7 +61,7 @@ public sealed partial class KeepAwake : IDisposable
             _thread.Start();
             return;
         }
-        var psi = OperatingSystem.IsMacOS() ? Command("caffeinate", "-i") : Command("systemd-inhibit", "--what=idle:sleep", "--mode=block", "--who=dw-agents", "--why=working");
+        var psi = OperatingSystem.IsMacOS() ? Command("caffeinate", "-i") : Command("systemd-inhibit", "--what=idle:sleep", "--mode=block", "--who=dotcowork", "--why=working");
         if (OperatingSystem.IsMacOS())
         {
             if (_watchPid is { } pid)

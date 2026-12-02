@@ -30,7 +30,7 @@ services:
         condition: service_healthy
 
   join:
-    image: ${JOIN_IMAGE:-ghcr.io/pasztor-mark/dw-agents-join:${DWA_VERSION:-latest}}
+    image: ${JOIN_IMAGE:-ghcr.io/pasztor-mark/dotcowork-join:${DWA_VERSION:-latest}}
     restart: unless-stopped
     user: "1654:1654"
     security_opt:

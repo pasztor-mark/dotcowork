@@ -208,7 +208,7 @@ public sealed class IpcTests : IDisposable
 
     private static string? PublishedExe()
     {
-        var exe = Path.Combine(Environment.GetEnvironmentVariable("DWA_PUBLISHED_DIR") is { Length: > 0 } d ? d : "/tmp/dwa-out", OperatingSystem.IsWindows() ? "dwa.exe" : "dwa");
+        var exe = Path.Combine(Environment.GetEnvironmentVariable("DWA_PUBLISHED_DIR") is { Length: > 0 } d ? d : "/tmp/dwa-out", OperatingSystem.IsWindows() ? "dcw.exe" : "dcw");
         return File.Exists(exe) ? exe : null;
     }
 

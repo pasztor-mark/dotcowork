@@ -17,7 +17,7 @@ internal static class UiCommand
     {
         if (args.Any(a => a != "--no-open"))
         {
-            Console.Error.WriteLine("usage: dwa ui [--no-open]");
+            Console.Error.WriteLine("usage: dcw ui [--no-open]");
             return 2;
         }
         var noOpen = args.Contains("--no-open");
@@ -60,7 +60,7 @@ internal static class UiCommand
             }
             else if (!Open(server.Url))
             {
-                Console.Error.WriteLine("dwa ui: could not open a browser");
+                Console.Error.WriteLine("dcw ui: could not open a browser");
             }
             Console.WriteLine($"UI opened on 127.0.0.1:{server.Port}");
             try
@@ -74,7 +74,7 @@ internal static class UiCommand
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {
-            Console.Error.WriteLine($"dwa ui: {e.GetType().Name}: {e.Message}");
+            Console.Error.WriteLine($"dcw ui: {e.GetType().Name}: {e.Message}");
             return 1;
         }
         finally

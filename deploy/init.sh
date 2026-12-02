@@ -43,4 +43,4 @@ echo
 echo "Next steps:"
 echo "  1. Point the DNS A record for $domain at this host."
 echo "  2. cd $dir && docker compose up -d"
-echo "  3. npx @dotwire/agents create   (server https://$domain, the operator key above)"
+echo "  3. npx dotcowork create   (server https://$domain, the operator key above)"

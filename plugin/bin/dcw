@@ -17,7 +17,7 @@ else
   plat=$os-$arch
   ext=
 fi
-bin="$dir/dwa-$plat$ext"
+bin="$dir/dcw-$plat$ext"
 if [ -x "$bin" ]; then
   exec "$bin" "$@"
 fi

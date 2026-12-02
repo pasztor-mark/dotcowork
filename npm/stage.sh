@@ -14,18 +14,18 @@ for plat in darwin-arm64 darwin-x64 linux-x64 linux-arm64 win32-x64; do
   cpu="${plat#*-}"
   ext=""
   [ "$os" = win32 ] && ext=".exe"
-  src="$dist/dwa-$plat$ext"
+  src="$dist/dcw-$plat$ext"
   [ -f "$src" ] || { echo "missing binary: $src" >&2; exit 1; }
   mkdir -p "$out/agents-$plat/bin"
-  cp "$src" "$out/agents-$plat/bin/dwa$ext"
-  chmod 755 "$out/agents-$plat/bin/dwa$ext"
+  cp "$src" "$out/agents-$plat/bin/dcw$ext"
+  chmod 755 "$out/agents-$plat/bin/dcw$ext"
   sed -e "s/__PLATFORM__/$plat/g" -e "s/__VERSION__/$version/g" -e "s/__OS__/$os/g" -e "s/__CPU__/$cpu/g" \
     "$dir/platform/package.template.json" > "$out/agents-$plat/package.json"
 done
 
 mkdir -p "$out/agents/bin"
-cp "$dir/agents/bin/dwa.js" "$out/agents/bin/dwa.js"
-chmod 755 "$out/agents/bin/dwa.js"
+cp "$dir/agents/bin/dcw.js" "$out/agents/bin/dcw.js"
+chmod 755 "$out/agents/bin/dcw.js"
 node -e '
 const fs = require("fs");
 const [src, dst, v] = process.argv.slice(1);

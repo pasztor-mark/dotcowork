@@ -136,7 +136,7 @@ public class EndToEndTests
     private static async Task<string> Tool(Agent a, string name, string args = "{}")
     {
         using var doc = JsonDocument.Parse(args);
-        return await McpTools.CallAsync(name, doc.RootElement, a.Mcp, a.Cwd, None);
+        return await McpTools.CallAsync(name, doc.RootElement, a.Mcp, a.Cwd, (_, _, _) => Task.FromResult(new ElicitResult(ElicitAction.Unsupported, default)), None);
     }
 
     private static async Task Human(RoomSession human, RoomEvent e) =>

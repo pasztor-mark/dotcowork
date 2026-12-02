@@ -13,6 +13,9 @@ public sealed class Delivery(long cursor = 0)
     public static string? LaneOf(RoomState s, SessionRef self) =>
         s.Lanes.TryGetValue(self.Person, out var l) ? l.Lane : null;
 
+    internal static bool Mine(RoomState s, SessionRef self, TaskState t) =>
+        t.Lane == LaneOf(s, self) || t.AddedBy.Person == self.Person;
+
     public static bool Addressed(NoteInfo n, RoomState s, SessionRef self) =>
         n.Sender != self.Sender && n.To is { } to
         && (to == self.Sender || to == self.Person || (LaneOf(s, self) is { } lane && to == lane));

@@ -14,7 +14,7 @@ internal static class Program
 {
     private static readonly TimeSpan HookTimeout = TimeSpan.FromSeconds(5);
     private static readonly TimeSpan StopTimeout = TimeSpan.FromSeconds(14);
-    internal const string NoEngine = HookDecider.Unreachable + " (is the dw-agents MCP server running? /mcp)";
+    internal const string NoEngine = HookDecider.Unreachable + " (is the dotcowork MCP server running? /mcp)";
     private static readonly TimeSpan StatusTimeout = TimeSpan.FromMilliseconds(400);
 
     private static async Task<int> Main(string[] args)
@@ -34,7 +34,7 @@ internal static class Program
                 return await McpHost.RunAsync();
             case "ui":
                 return await UiCommand.RunAsync(args[1..]);
-            case "create" or "join" or "approve" or "drop" or "edit" or "pause" or "resume" or "rooms" or "leave":
+            case "create" or "join" or "approve" or "drop" or "edit" or "pause" or "resume" or "rooms" or "leave" or "invite":
                 return await Commands.MainAsync(args);
             default:
                 Console.Error.WriteLine(Commands.Usage);

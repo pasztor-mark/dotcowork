@@ -23,13 +23,13 @@ for p in 80 443; do
   fi
 done
 
-if ! docker image inspect dw-agents-join:dev >/dev/null 2>&1; then
-  docker build -f "$root/src/Dwa.Join/Dockerfile" -t dw-agents-join:dev "$root" || exit 1
+if ! docker image inspect dotcowork-join:dev >/dev/null 2>&1; then
+  docker build -f "$root/src/Dwa.Join/Dockerfile" -t dotcowork-join:dev "$root" || exit 1
 fi
 
 tmp="$(mktemp -d)"
 envf="$tmp/.env"
-export JOIN_IMAGE=dw-agents-join:dev
+export JOIN_IMAGE=dotcowork-join:dev
 dc() { docker compose -p dwa-smoke -f "$dir/compose.yaml" --env-file "$envf" "$@"; }
 
 cleanup() {

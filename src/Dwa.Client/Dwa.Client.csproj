@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>Exe</OutputType>
-    <AssemblyName>dwa</AssemblyName>
+    <AssemblyName>dcw</AssemblyName>
     <RootNamespace>Dwa.Client</RootNamespace>
     <PublishAot>true</PublishAot>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>

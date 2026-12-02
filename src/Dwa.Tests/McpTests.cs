@@ -15,8 +15,9 @@ public class McpTests
 {
     private static readonly string[] ToolNames =
     [
-        "claim_paths", "claim_task", "note", "pause_self", "post_brief", "propose_tasks", "release_paths",
-        "request", "resume_self", "room_state", "set_config", "set_lane", "task_done", "task_release",
+        "approve_tasks", "claim_paths", "claim_task", "drop_task", "edit_task", "note", "pause_self", "pause_session",
+        "post_brief", "propose_tasks", "release_paths", "request", "resume_self", "resume_session", "room_state",
+        "set_config", "set_lane", "task_done", "task_release",
     ];
 
     private readonly FakeTimeProvider _time = new(DateTimeOffset.Parse("2026-12-01T10:00:00Z"));
@@ -92,7 +93,8 @@ public class McpTests
             Assert.Equal("2.0", ById(replies, 1).GetProperty("jsonrpc").GetString());
             Assert.Equal(version, result.GetProperty("protocolVersion").GetString());
             Assert.Equal(JsonValueKind.Object, result.GetProperty("capabilities").GetProperty("tools").ValueKind);
-            Assert.Equal("dw-agents", result.GetProperty("serverInfo").GetProperty("name").GetString());
+            Assert.False(string.IsNullOrEmpty(result.GetProperty("instructions").GetString()));
+            Assert.Equal("dotcowork", result.GetProperty("serverInfo").GetProperty("name").GetString());
             Assert.False(string.IsNullOrEmpty(result.GetProperty("serverInfo").GetProperty("version").GetString()));
             Assert.Empty(ById(replies, 2).GetProperty("result").EnumerateObject());
         }
@@ -284,7 +286,7 @@ public class McpTests
         Assert.Contains("Recent activity", text);
         Assert.Contains("abcdef1", text);
         Assert.Contains("mark/2", text);
-        Assert.Contains("dw-agents room: hackroom", text);
+        Assert.Contains("dotcowork room: hackroom", text);
         Assert.DoesNotContain("alice", text);
     }
 
@@ -344,7 +346,7 @@ public class McpTests
         var tools = ById(replies, 2).GetProperty("result").GetProperty("tools");
         Assert.Equal("room_state", Assert.Single(tools.EnumerateArray()).GetProperty("name").GetString());
         var text = TextOf(ById(replies, 3).GetProperty("result"));
-        Assert.Equal("Not in a dw-agents room. Run `npx @dotwire/agents join <link>` in a terminal.", text);
+        Assert.Equal("Not in a dotcowork room. Run `npx dotcowork join <link>` in a terminal.", text);
     }
 
     [Fact]

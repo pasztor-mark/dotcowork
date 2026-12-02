@@ -224,7 +224,7 @@ public sealed class RoomSession : IRoomSession, IAsyncDisposable
             catch (JoinException ex) when (ex.Kind == "slot_taken")
             {
                 await NewLeaseAsync(ct);
-                Console.Error.WriteLine($"dwa: identity changed to {_lease.Server.SenderId}");
+                Console.Error.WriteLine($"dcw: identity changed to {_lease.Server.SenderId}");
                 ForceReconnect();
                 RaiseChanged();
             }
@@ -243,14 +243,14 @@ public sealed class RoomSession : IRoomSession, IAsyncDisposable
     private void ReportStreamError(Exception e)
     {
         var kind = e is DotwireException d ? $"dotwire {d.Status}" : e.GetType().Name;
-        if (_errors.ShouldReport(kind)) Console.Error.WriteLine($"dwa: room stream error ({kind}); reconnecting");
+        if (_errors.ShouldReport(kind)) Console.Error.WriteLine($"dcw: room stream error ({kind}); reconnecting");
     }
 
     private void MarkRevoked()
     {
         if (_revoked) return;
         _revoked = true;
-        Console.Error.WriteLine("dwa: removed from room");
+        Console.Error.WriteLine("dcw: removed from room");
         RaiseChanged();
     }
 
@@ -447,8 +447,10 @@ public sealed class RoomSession : IRoomSession, IAsyncDisposable
     {
         Id = string.IsNullOrEmpty(e.Id) ? Guid.NewGuid().ToString("D") : e.Id,
         Sid = _lease.Sid,
-        Human = IsHuman ? true : null,
+        Human = HumanFlag(IsHuman, e),
     };
+
+    internal static bool? HumanFlag(bool isHuman, RoomEvent e) => isHuman || e.Human == true ? true : null;
 
     public async Task<long> PostAsync(RoomEvent e, CancellationToken ct) => (await SendAsync(Prepare(e), ct)).Seq;
 

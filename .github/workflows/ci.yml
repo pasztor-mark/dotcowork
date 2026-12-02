@@ -38,7 +38,7 @@ jobs:
       - name: Verify published binary exists
         shell: bash
         run: |
-          exe="$DWA_PUBLISHED_DIR/dwa"
+          exe="$DWA_PUBLISHED_DIR/dcw"
           [ "$RUNNER_OS" = Windows ] && exe="$exe.exe"
           [ -f "$exe" ] || { echo "published binary missing: $exe" >&2; exit 1; }
       - name: Publish join service and fail on trim and AOT warnings
@@ -55,7 +55,7 @@ jobs:
         shell: bash
         run: bash dev/up.sh | grep '^export ' | sed 's/^export //' >> "$GITHUB_ENV"
       - name: dotnet test
-        run: dotnet test dw-agents.slnx -c Release
+        run: dotnet test dotcowork.slnx -c Release
       - name: UI and launcher tests
         shell: bash
         run: node --test src/Dwa.Client/Ui/md.test.mjs npm/agents/launcher.test.mjs

@@ -12,8 +12,8 @@ internal enum StatusLineOutcome { Written, Unchanged, Conflict }
 
 public static class Onboarding
 {
-    private const string Marketplace = "pasztor-mark/dw-agents";
-    private const string PluginRef = "dw-agents@dw-agents";
+    private const string Marketplace = "pasztor-mark/dotcowork";
+    private const string PluginRef = "dotcowork@dotcowork";
     private const string IgnoreLine = ".claude/dwa.json";
     private static readonly string[][] InstallSteps =
     [
@@ -42,9 +42,9 @@ public static class Onboarding
     internal static async Task EnsurePluginAsync(CliEnv env, CancellationToken ct)
     {
         var list = await env.RunClaude(["plugin", "list"], ct);
-        if (list is { Code: 0 } && list.Value.Output.Contains("dw-agents", StringComparison.Ordinal))
+        if (list is { Code: 0 } && list.Value.Output.Contains("dotcowork", StringComparison.Ordinal))
         {
-            env.Out.WriteLine("Plugin dw-agents is already installed.");
+            env.Out.WriteLine("Plugin dotcowork is already installed.");
             return;
         }
         var commands = InstallSteps.Select(s => "claude " + string.Join(' ', s)).ToList();
@@ -54,7 +54,7 @@ public static class Onboarding
             foreach (var c in commands) env.Out.WriteLine($"  {c}");
             return;
         }
-        env.Out.WriteLine("The dw-agents plugin is not installed. Install it with:");
+        env.Out.WriteLine("The dotcowork plugin is not installed. Install it with:");
         foreach (var c in commands) env.Out.WriteLine($"  {c}");
         if (!env.Confirm("Run these commands now?"))
         {
@@ -99,7 +99,7 @@ public static class Onboarding
         }
         env.Out.WriteLine($"Status line entry for {env.SettingsPath}:");
         env.Out.WriteLine(Serialize(new JsonObject { ["statusLine"] = StatusLineNode(dwaPath) }, indented: false));
-        env.Out.WriteLine($"It runs {dwaPath}; if that binary moves (for example an npx cache or a plugin update), run `dwa join <link> --replace-statusline` again.");
+        env.Out.WriteLine($"It runs {dwaPath}; if that binary moves (for example an npx cache or a plugin update), run `dcw join <link> --replace-statusline` again.");
         if (!env.Confirm("Add it to settings.json?"))
         {
             env.Out.WriteLine("Skipped status line.");

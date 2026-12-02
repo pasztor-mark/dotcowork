@@ -2,8 +2,8 @@
 const { spawnSync } = require("node:child_process");
 
 const plat = `${process.platform}-${process.arch}`;
-const exe = process.platform === "win32" ? "dwa.exe" : "dwa";
-const pkg = `@dotwire/agents-${plat}`;
+const exe = process.platform === "win32" ? "dcw.exe" : "dcw";
+const pkg = `dotcowork-${plat}`;
 
 let bin;
 try {

@@ -13,9 +13,10 @@ namespace Dwa.Client.Hooks;
 public sealed class HookDecider : IHookHandler
 {
     internal const string Unreachable = "room unreachable, retry";
-    private const string RevokedText = "Removed from the dw-agents room. Ask your human.";
+    private const string RevokedText = "Removed from the dotcowork room. Ask your human.";
     private static readonly string[] EditTools = ["Edit", "Write", "MultiEdit", "NotebookEdit"];
     private static readonly string[] SecretTools = ["Read", "Grep", "Glob", "Bash", .. EditTools];
+    internal static readonly string[] PauseExempt = ["room_state", "approve_tasks", "drop_task", "edit_task", "pause_session", "resume_session"];
     private static readonly TimeSpan PreToolTimeout = TimeSpan.FromSeconds(3.5);
     private static readonly TimeSpan StaleAfter = TimeSpan.FromMinutes(15);
     private static readonly TimeSpan WaiterCap = TimeSpan.FromHours(8);
@@ -33,6 +34,7 @@ public sealed class HookDecider : IHookHandler
     private double _usedPercent = -1;
     private DateTimeOffset? _usageWindow;
     private int _posting;
+    private string? _lastStep;
 
     public HookDecider(IRoomSession s, IGitProbe git, TimeProvider time) : this(s, git, time, DwaPaths.ConfigDir)
     {
@@ -64,7 +66,7 @@ public sealed class HookDecider : IHookHandler
             case "SessionStart":
                 return Safe(() => SessionStart(input));
             case "PostToolUse" or "UserPromptSubmit":
-                return Safe(() => Deliver(input.Event));
+                return Safe(() => Deliver(input));
             case "Stop":
                 try { return await StopAsync(input, ct); }
                 catch (Exception) when (!ct.IsCancellationRequested) { return HookResult.None; }
@@ -79,11 +81,83 @@ public sealed class HookDecider : IHookHandler
         catch (Exception) { return HookResult.None; }
     }
 
-    private HookResult Deliver(string eventName)
+    private HookResult Deliver(HookInput input)
     {
-        string? text;
-        lock (_room.SyncRoot) text = _delivery.Next(_room.State, _room.Self);
-        return text is null ? HookResult.None : HookResult.Context(eventName, text);
+        string? feed;
+        lock (_room.SyncRoot) feed = _delivery.Next(_room.State, _room.Self);
+        string? step = null;
+        if (input.Event == "UserPromptSubmit")
+        {
+            var current = NextStep(input.Cwd);
+            step = current != _lastStep ? current : null;
+            _lastStep = current;
+        }
+        var text = (feed, step) switch
+        {
+            (null, null) => null,
+            ({ } f, null) => f,
+            (null, { } n) => $"dotcowork next step: {n}",
+            ({ } f, { } n) => $"{f}\n\nNext step: {n}",
+        };
+        return text is null ? HookResult.None : HookResult.Context(input.Event, text);
+    }
+
+    internal string? NextStep(string? cwd)
+    {
+        if (cwd is not null && !IsLinked(cwd))
+            return "This session is not in a worktree; start with `claude -w`.";
+        bool pr;
+        lock (_room.SyncRoot)
+        {
+            var st = _room.State;
+            var self = _room.Self;
+            if (Scheduler.EffectivePause(st, self) is not null) return null;
+            if (string.IsNullOrEmpty(Delivery.LaneOf(st, self)))
+                return "Ask your human which lane they work in (or infer it from the repo and what they asked for), then call set_lane.";
+            if (string.IsNullOrWhiteSpace(st.Brief))
+                return "Ask your human what the team is building, then call post_brief.";
+            var waiting = st.Tasks.Values
+                .Where(t => t.Status is TaskStatus.Proposed or TaskStatus.Blocked && Delivery.Mine(st, self, t))
+                .OrderBy(t => t.AddedSeq).Select(t => t.Id).ToList();
+            if (waiting.Count > 0)
+            {
+                var ids = string.Join(", ", waiting.Take(10));
+                var more = waiting.Count > 10 ? $", +{waiting.Count - 10} more" : "";
+                return $"{waiting.Count} task(s) await approval ({ids}{more}). Offer to approve them; approve_tasks asks your human in a dialog.";
+            }
+            if (!st.Tasks.Values.Any(t => t.Status != TaskStatus.Dropped))
+                return "No tasks yet. Offer your human `/room plan`.";
+            pr = st.Config.Mode == "pr";
+        }
+        if (!pr && cwd is not null && !HasHackathonRules(cwd))
+            return "Git rules for merging are not set up. Offer your human `/room setup`.";
+        lock (_room.SyncRoot)
+        {
+            var st = _room.State;
+            var self = _room.Self;
+            return Scheduler.CurrentTask(st, self) is null && Scheduler.NextTask(st, self) is not null
+                ? "Approved work is waiting: end your turn and the room hands you the next task."
+                : null;
+        }
+    }
+
+    private bool IsLinked(string cwd)
+    {
+        try { return _git.IsLinkedWorktree(cwd); }
+        catch (Exception) { return true; }
+    }
+
+    private bool HasHackathonRules(string cwd)
+    {
+        try
+        {
+            return _git.MainRoot(cwd) is { } root
+                && File.ReadLines(Path.Combine(root, "CLAUDE.md")).Any(l => l.Trim() == "# Hackathon mode");
+        }
+        catch (Exception)
+        {
+            return false;
+        }
     }
 
     internal string? RepoRoot(string cwd)
@@ -111,7 +185,10 @@ public sealed class HookDecider : IHookHandler
     {
         var tool = input.ToolName ?? "";
         if (SecretTools.Contains(tool) && input.ToolInput is { } ti && TouchesSecrets(ti))
-            return HookResult.Deny("dw-agents room secrets are off limits.");
+            return HookResult.Deny("dotcowork room secrets are off limits.");
+        if (tool.StartsWith("mcp__", StringComparison.Ordinal) && tool.Contains("dotcowork", StringComparison.Ordinal)
+            && PauseExempt.Any(x => tool.EndsWith("__" + x, StringComparison.Ordinal)))
+            return HookResult.None;
         if (_room.Revoked) return edit ? HookResult.Deny(RevokedText) : HookResult.None;
         string? paused;
         lock (_room.SyncRoot) paused = PauseReason(_room.State, _room.Self);
@@ -162,7 +239,7 @@ public sealed class HookDecider : IHookHandler
             path = PathPattern.Normalize(full, resolved);
         if (path is null) return HookResult.None;
         if (!_git.IsLinkedWorktree(cwd))
-            return HookResult.Deny("Edits are blocked outside a worktree in a dw-agents room. Restart with `claude -w`.");
+            return HookResult.Deny("Edits are blocked outside a worktree in a dotcowork room. Restart with `claude -w`.");
 
         SessionRef self;
         MergeInfo? merge;
@@ -357,10 +434,14 @@ public sealed class HookDecider : IHookHandler
     {
         if (_room.Revoked) return HookResult.Context("SessionStart", RevokedText);
         lock (_room.SyncRoot) _delivery.SkipTo(_room.State);
-        return HookResult.Context("SessionStart", Summary(input.Cwd, false));
+        var step = NextStep(input.Cwd);
+        _lastStep = step;
+        return HookResult.Context("SessionStart", Summary(input.Cwd, false, step));
     }
 
-    internal string Summary(string? cwd, bool full)
+    internal string Summary(string? cwd, bool full) => Summary(cwd, full, _room.Revoked ? null : NextStep(cwd));
+
+    private string Summary(string? cwd, bool full, string? step)
     {
         if (_room.Revoked) return RevokedText;
         var sb = new StringBuilder();
@@ -374,7 +455,7 @@ public sealed class HookDecider : IHookHandler
                 sb.AppendLine(RoomText.DataNotice);
                 sb.AppendLine();
             }
-            sb.AppendLine($"dw-agents room: {Line(_room.RoomName, 80)}");
+            sb.AppendLine($"dotcowork room: {Line(_room.RoomName, 80)}");
             sb.AppendLine($"You are {self.Sender}, lane {(lane is { Length: > 0 } ? Line(lane, 40) : "—")}.");
             if (!full)
             {
@@ -434,8 +515,7 @@ public sealed class HookDecider : IHookHandler
                 }
             }
         }
-        if (cwd is not null && !_git.IsLinkedWorktree(cwd))
-            sb.AppendLine("\nThis session is not in a worktree; start with `claude -w`.");
+        if (step is not null) sb.AppendLine($"\nNext step: {step}");
         return RoomText.Truncate(sb.ToString().TrimEnd(), full ? 12000 : 8000);
     }
 

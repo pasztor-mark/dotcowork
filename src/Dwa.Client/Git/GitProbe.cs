@@ -23,12 +23,20 @@ public sealed class GitProbe : IGitProbe
         return r is { Code: 0 } && r.Out.Length > 0 ? r.Out : null;
     }
 
+    public string? MainRoot(string cwd)
+    {
+        var r = Run(cwd, Short, "rev-parse", "--path-format=absolute", "--git-common-dir");
+        return r is { Code: 0 } && r.Out.Length > 0
+            ? Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(r.Out))
+            : null;
+    }
+
     public bool IsLinkedWorktree(string cwd)
     {
-        var dir = Run(cwd, Short, "rev-parse", "--path-format=absolute", "--git-dir");
-        var common = Run(cwd, Short, "rev-parse", "--path-format=absolute", "--git-common-dir");
-        return dir is { Code: 0 } && common is { Code: 0 } && dir.Out.Length > 0
-            && !string.Equals(Path.GetFullPath(dir.Out), Path.GetFullPath(common.Out), StringComparison.Ordinal);
+        var r = Run(cwd, Short, "rev-parse", "--path-format=absolute", "--git-dir", "--git-common-dir");
+        if (r is not { Code: 0 }) return false;
+        var lines = r.Out.Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+        return lines.Length == 2 && !string.Equals(Path.GetFullPath(lines[0]), Path.GetFullPath(lines[1]), StringComparison.Ordinal);
     }
 
     public bool? IsAncestor(string cwd, string sha)

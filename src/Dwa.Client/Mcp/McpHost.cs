@@ -30,7 +30,7 @@ internal sealed class SwitchableHandler : IHookHandler
         _inner is { } h ? h.WaitForWorkAsync(ct) : Task.FromResult(HookResult.None);
 
     public Task<string> OnStatusAsync(JsonElement statusInput, CancellationToken ct) =>
-        _inner is { } h ? h.OnStatusAsync(statusInput, ct) : Task.FromResult("◆ dw-agents · room unreachable");
+        _inner is { } h ? h.OnStatusAsync(statusInput, ct) : Task.FromResult("◆ dotcowork · room unreachable");
 }
 
 internal sealed class RoomHolder
@@ -62,7 +62,7 @@ internal static class McpHost
         {
             if (secrets is null)
             {
-                err.WriteLine("dwa mcp: not in a room (no project binding or no secrets for it)");
+                err.WriteLine("dcw mcp: not in a room (no project binding or no secrets for it)");
                 await new McpServer(null, cwd).RunAsync(stdin, stdout, err, cts.Token);
                 return 0;
             }
@@ -72,7 +72,7 @@ internal static class McpHost
             if (ProcessTree.ClaudePid(Environment.ProcessId) is { } claudePid)
                 socket = Task.Run(() => ServeSocketAsync(claudePid, handler, err, cts.Token));
             else
-                err.WriteLine("dwa mcp: parent process unknown; hooks cannot reach this engine");
+                err.WriteLine("dcw mcp: parent process unknown; hooks cannot reach this engine");
 
             using var keepAwake = new KeepAwake();
             var current = new RoomHolder();
@@ -124,7 +124,7 @@ internal static class McpHost
         }
         catch (Exception e)
         {
-            err.WriteLine($"dwa mcp: hook socket unavailable: {e.GetType().Name}: {e.Message}");
+            err.WriteLine($"dcw mcp: hook socket unavailable: {e.GetType().Name}: {e.Message}");
         }
     }
 
@@ -148,7 +148,7 @@ internal static class McpHost
             {
                 if (session is not null) await session.DisposeAsync();
                 if (ct.IsCancellationRequested) return null;
-                err.WriteLine($"dwa mcp: room unreachable ({e.GetType().Name}: {e.Message}); retrying in {EngineRetry.TotalSeconds:0} s");
+                err.WriteLine($"dcw mcp: room unreachable ({e.GetType().Name}: {e.Message}); retrying in {EngineRetry.TotalSeconds:0} s");
                 try { await Task.Delay(EngineRetry, ct); }
                 catch (OperationCanceledException) { return null; }
             }

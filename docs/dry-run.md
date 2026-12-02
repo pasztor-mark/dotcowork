@@ -1,4 +1,4 @@
-# dw-agents dry run (Thursday)
+# dotcowork dry run (Thursday)
 
 Two humans, two machines, one real VPS. Machine A is macOS. Machine B is ideally Windows (Git Bash installed). The goal is to check what only real Claude Code sessions can show. The engine, the join service, dotwire, git and the edit gate are already covered by `src/Dwa.Tests/EndToEndTests.cs` on one machine.
 
@@ -24,14 +24,14 @@ Replace `<ver>` with the version you published to npm, `<domain>` with the VPS d
 
 ## 2. Create the room (human A)
 
-1. In the project repo: `npx @dotwire/agents@<ver> create`. Enter `https://<domain>`, the operator key, a room name (for example `thursday`) and a room password (typed twice).
+1. In the project repo: `npx dotcowork@<ver> create`. Enter `https://<domain>`, the operator key, a room name (for example `thursday`) and a room password (typed twice).
 2. Expected: `Room "thursday" created.` and an invite link. When asked "Join this room now as?", enter `anna`. Accept the plugin install, the status line entry and the `.gitignore` line.
-3. Check the installed plugin has its binaries: find the installed `dw-agents` plugin directory under `~/.claude/plugins/` (for example `find ~/.claude/plugins -path '*dw-agents*/bin' -type d`) and list its `bin/`. Expected: `dwa` plus `dwa-<os>-<arch>` files (record as check 19). If only `dwa` is there, the marketplace pulled the default branch instead of `release`.
+3. Check the installed plugin has its binaries: find the installed `dotcowork` plugin directory under `~/.claude/plugins/` (for example `find ~/.claude/plugins -path '*dotcowork*/bin' -type d`) and list its `bin/`. Expected: `dcw` plus `dcw-<os>-<arch>` files (record as check 19). If only `dcw` is there, the marketplace pulled the default branch instead of `release`.
 4. Send the invite link to human B in one channel and the password in another.
 
 ## 3. Join (human B)
 
-1. In a real terminal (not inside Claude): `npx @dotwire/agents@<ver> join '<link>'`.
+1. In a real terminal (not inside Claude): `npx dotcowork@<ver> join '<link>'`.
 2. Expected: the password prompt shows nothing while you type (no characters, no asterisks). Enter name `ben`. Accept the plugin install and the status line entry.
 3. Expected: `Joined "thursday" as ben.`
 
@@ -40,7 +40,7 @@ Replace `<ver>` with the version you published to npm, `<domain>` with the VPS d
 1. Human A, in the project: `claude`, then `/room setup`. Expected: Claude shows the `# Hackathon mode` section with `<base>` filled in and asks to confirm. Confirm; `CLAUDE.md` gains the section, uncommitted. Commit and push it yourself.
 2. Both: `/room lane <your lane>` (for example `api` and `ui`).
 3. Human A: `/room brief <one paragraph of what you build>`, then `/room plan`. Expected: Claude calls `set_config` (base, check, `agent-merge`) and `propose_tasks`, and says the tasks wait for approval. It does not approve them itself.
-4. Human A: `/room ui`. Expected: Claude prints only `UI opened on 127.0.0.1:<port>`; the browser opens the room UI. Approve all tasks there (or `dwa approve all` in a terminal).
+4. Human A: `/room ui`. Expected: Claude prints only `UI opened on 127.0.0.1:<port>`; the browser opens the room UI. Approve all tasks there (or `dcw approve all` in a terminal).
 5. Expected on both machines: the status line shows `◆ thursday · <you>/<n> · lane <lane> · idle · <k> open`.
 
 ## 5. Go
@@ -66,10 +66,24 @@ Run each check and record the result. "Expected" is what passes.
 12. **Keep awake (macOS).** Start a session with `DWA_KEEP_AWAKE=1 claude -w`. While it holds a task, run `pmset -g assertions`. Expected: a `caffeinate` assertion (PreventUserIdleSystemSleep) owned by the session. After it goes idle, expected: the assertion is gone. A closed lid can still force sleep.
 13. **Background and Remote Control.** Start `claude -w --bg --remote-control`. Expected: hooks and the status line run (it takes a task after `go`), and from the Claude app on a phone you can see and steer the session. Let it go idle, approve a task; expected: `asyncRewake` wakes it (same as check 6) under `--bg --remote-control`.
 14. **Sleep and wake / token expiry.** Close the lid of machine A for at least 20 minutes (longer than the 15-minute token lifetime) while a session is idle. Open it. Expected: within a minute the session's status line is current again, the UI shows new activity from B, and a new approved task still wakes it. No "room unreachable" errors persist.
-15. **Windows (machine B).** First, in a session run `/mcp`. Expected: `dw-agents` is listed as connected (native Windows MCP spawn of the `sh` launcher is not covered by the Claude Code docs). If it is not connected, record a fail for 15e, then repeat the rest of check 15 with Claude Code running inside WSL and note that in the table. Then expected: hooks run through Git Bash (the edit denial of check 1 appears on Windows too), the engine socket is found (no "room unreachable" from hooks), the status line renders (including `◆` and `·`), and everything still works when the plugin path contains a space (for example a user profile like `C:\Users\Ben Smith\`).
+15. **Windows (machine B).** First, in a session run `/mcp`. Expected: `dotcowork` is listed as connected (native Windows MCP spawn of the `sh` launcher is not covered by the Claude Code docs). If it is not connected, record a fail for 15e, then repeat the rest of check 15 with Claude Code running inside WSL and note that in the table. Then expected: hooks run through Git Bash (the edit denial of check 1 appears on Windows too), the engine socket is found (no "room unreachable" from hooks), the status line renders (including `◆` and `·`), and everything still works when the plugin path contains a space (for example a user profile like `C:\Users\Ben Smith\`).
 16. **Browsers.** Open the room UI in Firefox and in Safari (only Chromium was verified). Expected in both: the board renders, approving a task works (the POST succeeds and the task moves to open), and pause/resume works.
-17. **`dwa join` hides the password.** Covered in step 3. Expected: nothing echoes while typing.
-18. **Removed member (known limitation).** The operator removes `ben` (`DELETE /v1/rooms/<id>/members/ben` with the operator key). Expected per `docs/known-issues.md`: ben's sessions keep access until their current token expires (at most 15 minutes), then hooks report "Removed from the dw-agents room. Ask your human." and no new token is issued. Record how long access lasted.
+17. **`dcw join` hides the password.** Covered in step 3. Expected: nothing echoes while typing.
+18. **Removed member (known limitation).** The operator removes `ben` (`DELETE /v1/rooms/<id>/members/ben` with the operator key). Expected per `docs/known-issues.md`: ben's sessions keep access until their current token expires (at most 15 minutes), then hooks report "Removed from the dotcowork room. Ask your human." and no new token is issued. Record how long access lasted.
+
+### Dialogs and nudges
+
+Run these after section 4, on the machines named in each check. The dialogs are Claude Code's own; a result is a pass only if the dialog appears and is answered by a human.
+
+- **D-a. Fresh session asks.** Start `claude -w` in the project with no prompt. Expected: Claude asks for your lane and your brief without being asked.
+- **D-b. Request to merge.** Ask a session to "fix X". Expected: it proposes a task, a dialog shows a checkbox for the task, accepting claims it, and the change is merged under the integration steps.
+- **D-c. Lane filter.** Propose tasks in your lane and in another lane. Expected: on your next prompt, only your lane's proposals are offered; the other lane's are not.
+- **D-d. Dialog in background sessions.** Run `claude -w --bg --remote-control`, ask it for a change that needs approval, and answer the dialog from the Claude app on a phone. Expected: the dialog appears there and the answer is applied.
+- **D-e. No dialog support.** Run a session with `claude -p`. Expected: the dialog tool reports that this client cannot show a dialog and names the terminal command or `/room ui`, and nothing changes.
+- **D-f. Invite.** Run `/room invite`. Expected: the clipboard holds the join message, and the transcript has no link.
+- **D-g. Worktree reads the main checkout.** In a `claude -w` session, with the `# Hackathon mode` section only in the main checkout's `CLAUDE.md`. Expected: the session applies the Hackathon rules.
+- **D-h. Confirm-only dialog.** Ask a session to `drop_task` a task. Expected: the dialog renders with no fields to fill in, only the accept and decline choices.
+- **D-i. Slow answer.** Leave a dialog unanswered for 3 minutes, then accept it. Expected: the action still succeeds.
 
 ## 7. Results
 
@@ -93,9 +107,18 @@ Run each check and record the result. "Expected" is what passes.
 | 15b | Windows: socket found | Windows | | | |
 | 15c | Windows: status line renders | Windows | | | |
 | 15d | Windows: plugin path with a space | Windows | | | |
-| 15e | Windows: `/mcp` shows dw-agents connected (native, else WSL) | Windows | | | |
-| 19 | Marketplace install has binaries (`bin/dwa-<platform>` present in the installed plugin) | | | | |
+| 15e | Windows: `/mcp` shows dotcowork connected (native, else WSL) | Windows | | | |
+| 19 | Marketplace install has binaries (`bin/dcw-<platform>` present in the installed plugin) | | | | |
 | 16a | Firefox UI approve/pause | | | | |
 | 16b | Safari UI approve/pause | macOS | | | |
-| 17 | `dwa join` hides password | | | | |
+| 17 | `dcw join` hides password | | | | |
 | 18 | Removed member access lasted ___ min (≤ 15 expected) | | | | |
+| D-a | Fresh `claude -w` asks for lane and brief | | | | |
+| D-b | "fix X" → propose → dialog → claimed → merged | | | | |
+| D-c | Proposals in your lane offered, other lanes not | | | | |
+| D-d | Dialog in `--bg --remote-control` via Claude app | | | | |
+| D-e | `claude -p` gets fallback text | | | | |
+| D-f | `/room invite` clipboard holds message, no link in transcript | | | | |
+| D-g | Worktree session reads main checkout's Hackathon section | | | | |
+| D-h | Confirm-only dialog (`drop_task`) renders with empty schema | | | | |
+| D-i | 3-minute wait before answering a dialog still succeeds | | | | |

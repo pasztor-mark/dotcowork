@@ -8,6 +8,16 @@ const VIEWS = ['board', 'feed', 'claims', 'people'];
 const CLOSED = ['done', 'dropped'];
 let state = null;
 let lastRaw = '';
+const seen = new Set();
+let entering = false;
+let wasBound = false;
+let settled = false;
+
+function fresh(key) {
+  if (seen.has(key)) return false;
+  seen.add(key);
+  return settled && !entering;
+}
 
 function h(tag, attrs, ...kids) {
   const node = document.createElement(tag);
@@ -132,7 +142,7 @@ function header() {
   return h(
     'header',
     { class: 'top' },
-    h('div', { class: 'brand' }, h('h1', { text: 'dwa' }), bound ? h('span', { class: 'who', text: `${state.roomName} · ${state.self.sender}` }) : null, h('span', { class: `conn conn-${ui.conn}`, text: conn })),
+    h('div', { class: 'brand' }, h('h1', { text: 'dcw' }), bound ? h('span', { class: 'who', text: `${state.roomName} · ${state.self.sender}` }) : null, h('span', { class: `conn conn-${ui.conn}`, text: conn })),
     bound
       ? h(
           'nav',
@@ -143,6 +153,7 @@ function header() {
               class: 'tab',
               'aria-current': ui.view === v ? 'page' : null,
               click: () => {
+                ui.enter = ui.view !== v;
                 ui.view = v;
                 draw();
               },
@@ -157,16 +168,17 @@ function header() {
 
 function banners() {
   const out = [];
-  if (ui.fatal) out.push(h('p', { class: 'banner err', role: 'alert', text: 'Not authorized. Open this page from the link that dwa ui opened.' }));
+  if (ui.fatal) out.push(h('p', { class: 'banner err', role: 'alert', text: 'Not authorized. Open this page from the link that dcw ui opened.' }));
   if (ui.error)
     out.push(
       h('p', { class: 'banner err', role: 'alert' }, ui.error, ' ', h('button', { type: 'button', class: 'btn small', click: () => { ui.error = null; draw(); }, text: 'Dismiss' })),
     );
   if (ui.conn !== 'live' && !ui.fatal && state) out.push(h('p', { class: 'banner', role: 'status', text: 'Connection lost, retrying.' }));
-  if (state?.revoked) out.push(h('p', { class: 'banner err', role: 'alert', text: 'This session was revoked. Restart dwa ui.' }));
+  if (state?.revoked) out.push(h('p', { class: 'banner err', role: 'alert', text: 'This session was revoked. Restart dcw ui.' }));
   if (state?.bound)
     for (const p of state.pauses)
       out.push(h('p', { class: 'banner warn', text: `${p.target === '*' ? 'Everyone' : p.target} paused (${pauseText(p)})` }));
+  for (const n of out) if (fresh(`banner:${n.textContent}`)) n.classList.add('pop');
   return out;
 }
 
@@ -300,7 +312,7 @@ function card(t) {
   ].filter(Boolean);
   return h(
     'article',
-    { class: `card s-${t.status}` },
+    { class: `card s-${t.status}${fresh(`task:${t.id}`) ? ' is-new' : ''}` },
     h('div', { class: 'card-head' }, h('span', { class: 'mono', text: t.id }), h('span', { class: `badge b-${t.status}`, text: t.status }), h('span', { class: 'chip', text: `P${t.prio}` })),
     h('h3', { text: t.title }),
     t.detail ? h('div', { class: 'md small', }, md(t.detail)) : null,
@@ -392,7 +404,7 @@ function feedView() {
       items.map((f) =>
         h(
           'li',
-          { class: `feed-item t-${f.type.replace('.', '-')}` },
+          { class: `feed-item t-${f.type.replace('.', '-')}${fresh(`feed:${f.seq}`) ? ' is-new' : ''}` },
           h('div', { class: 'feed-head' }, h('time', { class: 'mono', text: hhmmss(f.time) }), h('strong', { text: f.sender }), h('span', { class: 'chip', text: f.type }), f.human ? h('span', { class: 'chip', text: 'human' }) : null, f.to ? h('span', { class: 'chip', text: `to ${f.to}` }) : null),
           f.text != null ? h('div', { class: 'md' }, md(f.text)) : h('p', { class: 'feed-text', text: f.summary }),
         ),
@@ -475,11 +487,16 @@ function draw() {
   const key = active?.dataset?.key;
   const selection = key ? [active.selectionStart, active.selectionEnd] : null;
   const scroll = [window.scrollX, window.scrollY, root.querySelector('.board')?.scrollLeft ?? 0];
+  const bound = !!state?.bound;
+  entering = !!ui.enter || (!!state && !settled) || bound !== wasBound;
+  ui.enter = false;
+  wasBound = bound;
   const view = !state ? h('p', { class: 'muted', text: 'Loading…' }) : !state.bound ? joinView() : { board: boardView, feed: feedView, claims: claimsView, people: peopleView }[ui.view]();
-  root.replaceChildren(...[header(), h('main', {}, banners(), view), footer()].filter(Boolean));
+  root.replaceChildren(...[header(), h('main', { class: entering ? 'enter' : null }, banners(), view), footer()].filter(Boolean));
   const board = root.querySelector('.board');
   if (board) board.scrollLeft = scroll[2];
   window.scrollTo(scroll[0], scroll[1]);
+  if (state) settled = true;
   if (key) {
     const next = root.querySelector(`[data-key="${CSS.escape(key)}"]`);
     if (next) {

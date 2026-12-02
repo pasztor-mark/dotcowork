@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Reflection;
 using System.Text.RegularExpressions;
 using Dwa.Client.Engine;
 using Dwa.Client.Local;
@@ -28,10 +29,11 @@ internal sealed class CliEnv
     public string ConfigDir { get; init; } = DwaPaths.ConfigDir;
     public Func<Guid, string> CacheDir { get; init; } = DwaPaths.CacheDir;
     public string SettingsPath { get; init; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".claude", "settings.json");
-    public string DwaPath { get; init; } = Environment.ProcessPath ?? "dwa";
+    public string DwaPath { get; init; } = Environment.ProcessPath ?? "dcw";
     public HttpMessageHandler? JoinHandler { get; init; }
     public Func<string[], CancellationToken, Task<(int Code, string Output)?>> RunClaude { get; init; } = Commands.RunClaudeAsync;
     public Func<RoomSecrets, CancellationToken, Task<IRoomSession>> StartSession { get; init; } = UiCommand.StartAsync;
+    public Func<string, bool> CopyToClipboard { get; init; } = Clipboard.TryCopy;
 
     public bool Confirm(string question) =>
         IsInteractive() && ReadLine($"{question} [y/N] ")?.Trim().ToLowerInvariant() is "y" or "yes";
@@ -41,10 +43,10 @@ internal static partial class Commands
 {
     private const string NeedsTty = "This command needs an interactive terminal.";
     private const string UsageText =
-        "usage: dwa --version | hook <event> | hook wait | status | mcp | ui [--no-open]\n" +
-        "       dwa create [--server URL] [--name ROOM] | join <link> [--name N] [--replace-statusline]\n" +
-        "       dwa approve <ids...|all> | drop <id> <reason> | edit <id> [--title T] [--prio N] [--lane L]\n" +
-        "       dwa pause [target] | resume [target] | rooms | leave [roomId]";
+        "usage: dcw --version | hook <event> | hook wait | status | mcp | ui [--no-open]\n" +
+        "       dcw create [--server URL] [--name ROOM] | join <link> [--name N] [--replace-statusline]\n" +
+        "       dcw approve <ids...|all> | drop <id> <reason> | edit <id> [--title T] [--prio N] [--lane L]\n" +
+        "       dcw pause [target] | resume [target] | rooms | leave [roomId] | invite [--print]";
     private static readonly TimeSpan PostWait = TimeSpan.FromSeconds(3);
     private static readonly TimeSpan ProcessTimeout = TimeSpan.FromMinutes(2);
 
@@ -85,6 +87,7 @@ internal static partial class Commands
                 "resume" => await PauseAsync(rest, env, EventTypes.Resume, ct),
                 "rooms" => Rooms(env),
                 "leave" => await LeaveAsync(rest, env),
+                "invite" => await InviteAsync(rest, env),
                 _ => Fail(env, UsageText, 2),
             };
         }
@@ -155,13 +158,13 @@ internal static partial class Commands
     private static partial Regex TaskIdRx();
 
     [GeneratedRegex("\\A(\\*|[a-z0-9-]{1,24}(/[1-9][0-9]{0,8})?)\\z")]
-    private static partial Regex TargetRx();
+    internal static partial Regex TargetRx();
 
     private static bool IsLocal(string host) => host is "localhost" or "127.0.0.1";
 
     private static async Task<int> CreateAsync(string[] args, CliEnv env, CancellationToken ct)
     {
-        if (Parse(args, ["--server", "--name"], []) is not { Pos.Count: 0 } p) return Fail(env, "usage: dwa create [--server URL] [--name ROOM]", 2);
+        if (Parse(args, ["--server", "--name"], []) is not { Pos.Count: 0 } p) return Fail(env, "usage: dcw create [--server URL] [--name ROOM]", 2);
         if (!env.IsInteractive()) return Refuse(env);
         var serverText = p.Opts.GetValueOrDefault("--server") ?? env.ReadLine("Server URL: ");
         if (!Uri.TryCreate(serverText?.Trim(), UriKind.Absolute, out var given)
@@ -208,7 +211,7 @@ internal static partial class Commands
 
     private static async Task<int> JoinAsync(string[] args, CliEnv env, CancellationToken ct)
     {
-        if (Parse(args, ["--name"], ["--replace-statusline"]) is not { Pos.Count: 1 } p) return Fail(env, "usage: dwa join <link> [--name N] [--replace-statusline]", 2);
+        if (Parse(args, ["--name"], ["--replace-statusline"]) is not { Pos.Count: 1 } p) return Fail(env, "usage: dcw join <link> [--name N] [--replace-statusline]", 2);
         if (!InviteLink.TryParse(p.Pos[0], out var link) || link is null) return Fail(env, "Invalid invite link.", 2);
         if (!env.IsInteractive()) return Refuse(env);
         var secrets = SecretStore.Load(link.RoomId, env.ConfigDir);
@@ -232,11 +235,11 @@ internal static partial class Commands
         error = null;
         if (ProjectBinding.Find(env.Cwd, env.ProjectDir) is not { } binding)
         {
-            error = "No room is bound to this directory. Run `dwa join <link>` first.";
+            error = "No room is bound to this directory. Run `dcw join <link>` first.";
             return null;
         }
         var secrets = SecretStore.Load(binding.RoomId, env.ConfigDir);
-        if (secrets is null) error = $"No local secrets for room {binding.RoomId:D}. Run `dwa join <link>` first.";
+        if (secrets is null) error = $"No local secrets for room {binding.RoomId:D}. Run `dcw join <link>` first.";
         return secrets;
     }
 
@@ -266,7 +269,7 @@ internal static partial class Commands
     }
 
     private static Task<int> ApproveAsync(string[] args, CliEnv env, CancellationToken ct) =>
-        HumanPostAsync(args, [], env, "usage: dwa approve <ids...|all>",
+        HumanPostAsync(args, [], env, "usage: dcw approve <ids...|all>",
             p => p.Pos.Count > 0 && (p.Pos is ["all"] || p.Pos.All(i => TaskIdRx().IsMatch(i))),
             (p, s) =>
             {
@@ -281,11 +284,11 @@ internal static partial class Commands
             }, ct);
 
     private static Task<int> DropAsync(string[] args, CliEnv env, CancellationToken ct) =>
-        HumanPostAsync(args, [], env, "usage: dwa drop <id> <reason>", p => p.Pos.Count >= 2 && TaskIdRx().IsMatch(p.Pos[0]),
+        HumanPostAsync(args, [], env, "usage: dcw drop <id> <reason>", p => p.Pos.Count >= 2 && TaskIdRx().IsMatch(p.Pos[0]),
             (p, _) => (new RoomEvent { T = EventTypes.TaskDrop, TaskId = p.Pos[0], Reason = string.Join(' ', p.Pos.Skip(1)) }, $"Dropped {p.Pos[0]}."), ct);
 
     private static Task<int> EditAsync(string[] args, CliEnv env, CancellationToken ct) =>
-        HumanPostAsync(args, ["--title", "--prio", "--lane"], env, "usage: dwa edit <id> [--title T] [--prio N] [--lane L]",
+        HumanPostAsync(args, ["--title", "--prio", "--lane"], env, "usage: dcw edit <id> [--title T] [--prio N] [--lane L]",
             p => p.Pos.Count == 1 && TaskIdRx().IsMatch(p.Pos[0]) && p.Opts.Count > 0 && p.Opts.GetValueOrDefault("--title")?.Trim().Length != 0
                 && p.Opts.GetValueOrDefault("--lane")?.Trim().Length != 0
                 && (!p.Opts.TryGetValue("--prio", out var prio) || int.TryParse(prio, out _)),
@@ -301,7 +304,7 @@ internal static partial class Commands
     private static async Task<int> PauseAsync(string[] args, CliEnv env, string type, CancellationToken ct)
     {
         if (!env.IsInteractive()) return Refuse(env);
-        if (Parse(args, [], []) is not { Pos.Count: <= 1 } p) return Fail(env, $"usage: dwa {type} [target]", 2);
+        if (Parse(args, [], []) is not { Pos.Count: <= 1 } p) return Fail(env, $"usage: dcw {type} [target]", 2);
         var target = p.Pos.Count == 1 ? p.Pos[0] : null;
         if (target is not null && !TargetRx().IsMatch(target)) return Fail(env, "The target must be *, a person, or person/slot.", 2);
         var secrets = ResolveRoom(env, out var error);
@@ -324,9 +327,39 @@ internal static partial class Commands
         return 0;
     }
 
+    private static Task<int> InviteAsync(string[] args, CliEnv env)
+    {
+        if (Parse(args, [], ["--print"]) is not { Pos.Count: 0 } p) return Task.FromResult(Fail(env, "usage: dcw invite [--print]", 2));
+        var print = p.Opts.ContainsKey("--print");
+        if (print && !env.IsInteractive()) return Task.FromResult(Refuse(env));
+        var secrets = ResolveRoom(env, out var error);
+        if (secrets is null) return Task.FromResult(Fail(env, error!, 1));
+        var message = InviteMessage(secrets);
+        if (print)
+        {
+            env.Out.Write(message);
+            return Task.FromResult(0);
+        }
+        if (!env.CopyToClipboard(message))
+            return Task.FromResult(Fail(env, "No clipboard available. Run `dcw invite --print` in a terminal.", 1));
+        env.Out.WriteLine($"Invite for \"{secrets.RoomName}\" copied to the clipboard. Send the password separately.");
+        return Task.FromResult(0);
+    }
+
+    private static string InviteMessage(RoomSecrets secrets)
+    {
+        var link = new InviteLink(secrets.Server, secrets.RoomId, secrets.RoomSecret).ToString();
+        var version = (typeof(Commands).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "0.0.0").Split('+')[0];
+        return string.Join('\n',
+            $"Join the dotcowork room \"{secrets.RoomName}\":",
+            "  cd <your clone of the project>",
+            $"  npx dotcowork@{version} join '{link}'",
+            "I'll send the room password separately.") + "\n";
+    }
+
     private static Task<int> LeaveAsync(string[] args, CliEnv env)
     {
-        if (Parse(args, [], []) is not { Pos.Count: <= 1 } p) return Task.FromResult(Fail(env, "usage: dwa leave [roomId]", 2));
+        if (Parse(args, [], []) is not { Pos.Count: <= 1 } p) return Task.FromResult(Fail(env, "usage: dcw leave [roomId]", 2));
         Guid roomId;
         if (p.Pos.Count == 1)
         {
@@ -338,7 +371,7 @@ internal static partial class Commands
         }
         else
         {
-            return Task.FromResult(Fail(env, "No room is bound to this directory. Give a room id (see `dwa rooms`).", 1));
+            return Task.FromResult(Fail(env, "No room is bound to this directory. Give a room id (see `dcw rooms`).", 1));
         }
         var secrets = SecretStore.Load(roomId, env.ConfigDir);
         if (!env.Confirm($"Leave room \"{secrets?.RoomName ?? roomId.ToString("D")}\" ({roomId:D})? This deletes its local secrets and the project binding."))

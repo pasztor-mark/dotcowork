@@ -123,7 +123,7 @@ public sealed class HookRelayTests : IDisposable
         Assert.NotNull(result);
         using var doc = JsonDocument.Parse(result.Stdout!);
         Assert.Equal("deny", doc.RootElement.GetProperty("hookSpecificOutput").GetProperty("permissionDecision").GetString());
-        Assert.Equal("room unreachable, retry (is the dw-agents MCP server running? /mcp)",
+        Assert.Equal("room unreachable, retry (is the dotcowork MCP server running? /mcp)",
             doc.RootElement.GetProperty("hookSpecificOutput").GetProperty("permissionDecisionReason").GetString());
     }
 

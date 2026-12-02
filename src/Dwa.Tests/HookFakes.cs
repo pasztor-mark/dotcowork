@@ -17,12 +17,17 @@ internal sealed class FakeGit : IGitProbe
 
     public string? ResolvedRootValue { get; set; }
     public bool RootThrows { get; set; }
+    public string? MainRootValue { get; set; }
+    public bool MainRootThrows { get; set; }
+    public bool LinkedThrows { get; set; }
 
     public string? RepoRoot(string cwd) => RootThrows ? throw new TimeoutException("git") : Root;
 
     public string? ResolvedRoot(string cwd) => ResolvedRootValue;
 
-    public bool IsLinkedWorktree(string cwd) => Linked;
+    public string? MainRoot(string cwd) => MainRootThrows ? throw new TimeoutException("git") : MainRootValue;
+
+    public bool IsLinkedWorktree(string cwd) => LinkedThrows ? throw new TimeoutException("git") : Linked;
 
     public bool? IsAncestor(string cwd, string sha) => Ancestors.TryGetValue(sha, out var v) ? v : true;
 

@@ -4,7 +4,7 @@ namespace Dwa.Tests;
 
 public class PluginManifestTests
 {
-    const string Launcher = "${CLAUDE_PLUGIN_ROOT}/bin/dwa";
+    const string Launcher = "${CLAUDE_PLUGIN_ROOT}/bin/dcw";
     const string QuotedLauncher = "\"" + Launcher + "\"";
 
     static readonly string Root = FindRoot();
@@ -12,9 +12,9 @@ public class PluginManifestTests
     static string FindRoot()
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
-        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "dw-agents.slnx")))
+        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "dotcowork.slnx")))
             dir = dir.Parent;
-        return dir?.FullName ?? throw new InvalidOperationException("dw-agents.slnx not found above the test assembly");
+        return dir?.FullName ?? throw new InvalidOperationException("dotcowork.slnx not found above the test assembly");
     }
 
     static JsonDocument Load(string relative) =>
@@ -80,6 +80,38 @@ public class PluginManifestTests
     }
 
     [Fact]
+    public void RoomCommand_InviteLineQuotesPluginRoot()
+    {
+        var text = File.ReadAllText(Path.Combine(Root, "plugin/commands/room.md"));
+        Assert.Contains($"{QuotedLauncher} invite", text);
+    }
+
+    [Fact]
+    public void RoomCommand_NeverPrintsInvite()
+    {
+        var text = File.ReadAllText(Path.Combine(Root, "plugin/commands/room.md"));
+        var lines = text.Split('\n').Where(l => l.Contains("--print")).ToList();
+        Assert.All(lines, l => Assert.Contains("Never", l));
+    }
+
+    [Fact]
+    public void RoomCommand_ListsNewSubcommands()
+    {
+        var hint = File.ReadLines(Path.Combine(Root, "plugin/commands/room.md")).Single(l => l.StartsWith("argument-hint:"));
+        Assert.Contains("approve", hint);
+        Assert.Contains("drop <id> <reason>", hint);
+        Assert.Contains("invite", hint);
+    }
+
+    [Fact]
+    public void Skill_NamesDialogTools()
+    {
+        var text = File.ReadAllText(Path.Combine(Root, "plugin/skills/dotcowork/SKILL.md"));
+        string[] dialogTools = ["approve_tasks", "drop_task", "edit_task", "pause_session", "resume_session"];
+        Assert.All(dialogTools, t => Assert.Contains(t, text));
+    }
+
+    [Fact]
     public void HooksJson_EveryCommandUsesPluginLauncher()
     {
         using var doc = Load("plugin/hooks/hooks.json");
@@ -93,9 +125,9 @@ public class PluginManifestTests
     {
         using var doc = Load("plugin/.claude-plugin/plugin.json");
         var root = doc.RootElement;
-        Assert.Equal("dw-agents", root.GetProperty("name").GetString());
+        Assert.Equal("dotcowork", root.GetProperty("name").GetString());
         Assert.False(string.IsNullOrWhiteSpace(root.GetProperty("version").GetString()));
-        var server = root.GetProperty("mcpServers").GetProperty("dw-agents");
+        var server = root.GetProperty("mcpServers").GetProperty("dotcowork");
         Assert.Equal(Launcher, server.GetProperty("command").GetString());
         Assert.Equal(["mcp"], server.GetProperty("args").EnumerateArray().Select(a => a.GetString()));
     }
@@ -105,12 +137,12 @@ public class PluginManifestTests
     {
         using var doc = Load(".claude-plugin/marketplace.json");
         var root = doc.RootElement;
-        Assert.Equal("dw-agents", root.GetProperty("name").GetString());
+        Assert.Equal("dotcowork", root.GetProperty("name").GetString());
         var plugin = Assert.Single(root.GetProperty("plugins").EnumerateArray());
-        Assert.Equal("dw-agents", plugin.GetProperty("name").GetString());
+        Assert.Equal("dotcowork", plugin.GetProperty("name").GetString());
         var source = plugin.GetProperty("source");
         Assert.Equal("git-subdir", source.GetProperty("source").GetString());
-        Assert.Equal("https://github.com/pasztor-mark/dw-agents.git", source.GetProperty("url").GetString());
+        Assert.Equal("https://github.com/pasztor-mark/dotcowork.git", source.GetProperty("url").GetString());
         Assert.Equal("plugin", source.GetProperty("path").GetString());
         Assert.Equal("release", source.GetProperty("ref").GetString());
     }

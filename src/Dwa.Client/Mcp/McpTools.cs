@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Dwa.Client.Cli;
 using Dwa.Client.Engine;
 using Dwa.Client.Hooks;
 using Dwa.Protocol;
@@ -11,7 +12,8 @@ namespace Dwa.Client.Mcp;
 
 internal static class McpTools
 {
-    public const string NotInRoom = "Not in a dw-agents room. Run `npx @dotwire/agents join <link>` in a terminal.";
+    public const string NotInRoom = "Not in a dotcowork room. Run `npx dotcowork join <link>` in a terminal.";
+    internal static readonly HashSet<string> DialogTools = ["approve_tasks", "drop_task", "edit_task", "pause_session", "resume_session"];
     public const string Unreachable = "room unreachable, retry";
     private static readonly TimeSpan FoldWait = TimeSpan.FromSeconds(3);
     private const int MaxTasks = 50;
@@ -19,7 +21,7 @@ internal static class McpTools
     private static readonly string[] Schemas =
     [
         """
-        {"name":"room_state","description":"Show the room: brief, config, your lane and task, open tasks, live claims, recent activity and the head sha. Call this first.",
+        {"name":"room_state","description":"Show the room: brief, config, your lane and task, open tasks, live claims, recent activity and the head sha, plus a Next step line. Call this first and follow the Next step.",
          "inputSchema":{"type":"object","properties":{},"additionalProperties":false}}
         """,
         """
@@ -35,7 +37,7 @@ internal static class McpTools
          "inputSchema":{"type":"object","properties":{"base":{"type":"string","description":"Base branch."},"check":{"type":"string","description":"Check command run before merging."},"mode":{"type":"string","enum":["agent-merge","pr","trunk"]},"autoApproveRequests":{"type":"boolean"}},"additionalProperties":false}}
         """,
         """
-        {"name":"propose_tasks","description":"Propose tasks. A human must approve them before anyone works on them. taskId is assigned when omitted.",
+        {"name":"propose_tasks","description":"Propose tasks. A human must approve them before anyone works on them; call approve_tasks with their ids to ask your human now. taskId is assigned when omitted.",
          "inputSchema":{"type":"object","properties":{"tasks":{"type":"array","minItems":1,"maxItems":50,"items":{"type":"object","properties":{"taskId":{"type":"string"},"title":{"type":"string"},"detail":{"type":"string"},"lane":{"type":"string"},"prio":{"type":"integer","minimum":1,"maximum":3,"description":"1 is most urgent."},"deps":{"type":"array","items":{"type":"string"}}},"required":["title","detail","lane","prio"],"additionalProperties":false}}},"required":["tasks"],"additionalProperties":false}}
         """,
         """
@@ -74,14 +76,34 @@ internal static class McpTools
         {"name":"resume_self","description":"Resume your own session after you paused it. A pause by a human cannot be lifted this way.",
          "inputSchema":{"type":"object","properties":{},"additionalProperties":false}}
         """,
+        """
+        {"name":"approve_tasks","description":"Asks your human to confirm in a dialog. Approve proposed or blocked tasks. Without taskIds it offers the proposed tasks in your lane or proposed by your person. Pass claim to claim one of the approved tasks afterwards.",
+         "inputSchema":{"type":"object","properties":{"taskIds":{"type":"array","minItems":1,"maxItems":50,"items":{"type":"string"}},"claim":{"type":"string","description":"One of the task ids, claimed for you once approved."}},"additionalProperties":false}}
+        """,
+        """
+        {"name":"drop_task","description":"Asks your human to confirm in a dialog. Drop a task that is not done.",
+         "inputSchema":{"type":"object","properties":{"taskId":{"type":"string"},"reason":{"type":"string"}},"required":["taskId","reason"],"additionalProperties":false}}
+        """,
+        """
+        {"name":"edit_task","description":"Asks your human to confirm in a dialog. Change a task's title, detail, lane, priority or dependencies. Give at least one field.",
+         "inputSchema":{"type":"object","properties":{"taskId":{"type":"string"},"title":{"type":"string"},"detail":{"type":"string"},"lane":{"type":"string"},"prio":{"type":"integer","minimum":1,"maximum":3,"description":"1 is most urgent."},"deps":{"type":"array","items":{"type":"string"}}},"required":["taskId"],"additionalProperties":false}}
+        """,
+        """
+        {"name":"pause_session","description":"Asks your human to confirm in a dialog. Pause another session, a person or everyone (*). Use pause_self for this session.",
+         "inputSchema":{"type":"object","properties":{"target":{"type":"string","description":"*, a person, or person/slot."}},"required":["target"],"additionalProperties":false}}
+        """,
+        """
+        {"name":"resume_session","description":"Asks your human to confirm in a dialog. Resume a paused session, person or everyone (*).",
+         "inputSchema":{"type":"object","properties":{"target":{"type":"string","description":"*, a person, or person/slot."}},"required":["target"],"additionalProperties":false}}
+        """,
     ];
 
     public static readonly IReadOnlyList<JsonDocument> All = Schemas.Select(s => JsonDocument.Parse(s)).ToArray();
 
-    public static async Task<string> CallAsync(string name, JsonElement a, McpRoom room, string? cwd, CancellationToken ct)
+    public static async Task<string> CallAsync(string name, JsonElement a, McpRoom room, string? cwd, Elicit elicit, CancellationToken ct)
     {
         var s = room.Session;
-        if (s.Revoked) throw new ToolException("Removed from the dw-agents room. Ask your human.");
+        if (s.Revoked) throw new ToolException("Removed from the dotcowork room. Ask your human.");
         switch (name)
         {
             case "room_state":
@@ -134,6 +156,16 @@ internal static class McpTools
             }
             case "resume_self":
                 return await ResumeAsync(s, ct);
+            case "approve_tasks":
+                return await ApproveAsync(s, a, elicit, ct);
+            case "drop_task":
+                return await DropAsync(s, a, elicit, ct);
+            case "edit_task":
+                return await EditAsync(s, a, elicit, ct);
+            case "pause_session":
+                return await PauseAsync(s, a, elicit, ct);
+            case "resume_session":
+                return await ResumeSessionAsync(s, a, elicit, ct);
             default:
                 throw new ToolException($"unknown tool {name}");
         }
@@ -272,5 +304,176 @@ internal static class McpTools
         }
         await PostAsync(s, new RoomEvent { T = EventTypes.Resume, Target = self.Sender }, ct);
         return "Resumed.";
+    }
+
+    private const string DeclinedText = "Your human declined; nothing was changed. Don't retry unless they ask.";
+    private const string TimedOutText = "No answer from your human within 10 minutes; nothing was changed.";
+    private static readonly JsonElement EmptySchema = JsonDocument.Parse("""{"type":"object","properties":{}}""").RootElement;
+    private static readonly HashSet<TaskStatus> Awaiting = [TaskStatus.Proposed, TaskStatus.Blocked];
+
+    private sealed record Pending(string Id, string Title, string Lane, int Prio);
+
+    private static string Line(string text, int max) => RoomText.Clean(text, max).ReplaceLineEndings(" ");
+
+    private static string Quote(string text, int max) => "'" + Line(text, max).Replace("'", "'\\''") + "'";
+
+    private static async Task<string> ConfirmAsync(string message, JsonElement schema, string cli, Elicit elicit, Func<JsonElement, Task<string>> accepted, CancellationToken ct)
+    {
+        var r = await elicit(message, schema, ct);
+        return r.Action switch
+        {
+            ElicitAction.Accept => await accepted(r.Content),
+            ElicitAction.Decline or ElicitAction.Cancel => DeclinedText,
+            ElicitAction.TimedOut => TimedOutText,
+            _ => throw new ToolException($"This needs your human's confirmation, and this client can't show a dialog. Ask them to run `{cli}` in a terminal or use /room ui."),
+        };
+    }
+
+    private static async Task<string> PostHumanAsync(IRoomSession s, RoomEvent e, string result, CancellationToken ct)
+    {
+        await PostAsync(s, e, ct);
+        return result;
+    }
+
+    private static TaskState Existing(IRoomSession s, string id)
+    {
+        lock (s.SyncRoot)
+            return s.State.Tasks.TryGetValue(id, out var t) ? Copy(t) : throw new ToolException($"unknown task {RoomText.Clean(id, 40)}");
+    }
+
+    private static TaskState Copy(TaskState t) => new()
+    {
+        Id = t.Id, Title = t.Title, Detail = t.Detail, Lane = t.Lane, Prio = t.Prio, Deps = t.Deps, Status = t.Status,
+    };
+
+    private static JsonElement ApproveSchema(IEnumerable<Pending> tasks)
+    {
+        using var ms = new MemoryStream();
+        using (var w = new Utf8JsonWriter(ms))
+        {
+            w.WriteStartObject();
+            w.WriteString("type", "object");
+            w.WriteStartObject("properties");
+            foreach (var t in tasks)
+            {
+                w.WriteStartObject(t.Id);
+                w.WriteString("type", "boolean");
+                w.WriteString("title", $"{t.Id} · lane {Line(t.Lane, 40)} · prio {t.Prio}");
+                w.WriteString("description", Line(t.Title, 120));
+                w.WriteBoolean("default", true);
+                w.WriteEndObject();
+            }
+            w.WriteEndObject();
+            w.WriteEndObject();
+        }
+        return JsonDocument.Parse(ms.ToArray()).RootElement.Clone();
+    }
+
+    private static async Task<string> ApproveAsync(IRoomSession s, JsonElement a, Elicit elicit, CancellationToken ct)
+    {
+        var ids = OptStrings(a, "taskIds")?.Distinct().ToArray();
+        var claim = OptString(a, "claim");
+        if (ids is { Length: 0 or > MaxTasks }) throw new ToolException($"taskIds must be 1-{MaxTasks} ids");
+        List<Pending> tasks;
+        lock (s.SyncRoot)
+        {
+            var state = s.State;
+            if (ids is null)
+                tasks = state.Tasks.Values.Where(t => Awaiting.Contains(t.Status) && Delivery.Mine(state, s.Self, t))
+                    .OrderBy(t => t.AddedSeq).Select(t => new Pending(t.Id, t.Title, t.Lane, t.Prio)).ToList();
+            else
+            {
+                var bad = ids.Where(i => !state.Tasks.TryGetValue(i, out var t) || !Awaiting.Contains(t.Status)).ToList();
+                if (bad.Count > 0)
+                    throw new ToolException($"not awaiting approval or unknown: {string.Join(", ", bad.Select(b => RoomText.Clean(b, 40).ReplaceLineEndings(" ")))}");
+                tasks = ids.Select(i => state.Tasks[i]).Select(t => new Pending(t.Id, t.Title, t.Lane, t.Prio)).ToList();
+            }
+        }
+        if (tasks.Count == 0) return "Nothing to approve.";
+        var all = tasks.Select(t => t.Id).ToArray();
+        if (claim is not null && !all.Contains(claim)) throw new ToolException("claim must be one of the task ids being approved");
+        return await ConfirmAsync("Approve these room tasks?", ApproveSchema(tasks), $"dcw approve {string.Join(' ', all)}", elicit, async content =>
+        {
+            var ticked = all.Where(i => content.ValueKind == JsonValueKind.Object && content.TryGetProperty(i, out var v) && v.ValueKind == JsonValueKind.True).ToList();
+            List<string> approve;
+            lock (s.SyncRoot)
+                approve = ticked.Where(i => s.State.Tasks.TryGetValue(i, out var t) && Awaiting.Contains(t.Status)).ToList();
+            var skipped = ticked.Except(approve).ToList();
+            if (approve.Count > 0)
+                await PostAsync(s, new RoomEvent { T = EventTypes.TaskApprove, TaskIds = [.. approve], Human = true }, ct);
+            var text = approve.Count > 0 ? $"Approved {string.Join(", ", approve)}." : "Nothing approved.";
+            if (skipped.Count > 0) text += $" Skipped (no longer awaiting approval): {string.Join(", ", skipped)}.";
+            if (claim is null) return text;
+            if (!approve.Contains(claim)) return text + $" {claim} was not approved, so it was not claimed.";
+            var o = await s.ClaimTaskAsync(claim, ct);
+            return text + o.Result switch
+            {
+                ClaimResult.Granted => $" Claimed {claim}.",
+                ClaimResult.Lost => $" Claim on {claim} lost to {Line(o.Holder ?? "another session", 60)}.",
+                _ => throw new ToolException(Unreachable),
+            };
+        }, ct);
+    }
+
+    private static async Task<string> DropAsync(IRoomSession s, JsonElement a, Elicit elicit, CancellationToken ct)
+    {
+        var t = Existing(s, String(a, "taskId"));
+        if (t.Status is TaskStatus.Done or TaskStatus.Dropped) throw new ToolException($"{t.Id} is already {t.Status.ToString().ToLowerInvariant()}");
+        var reason = RoomText.Clean(String(a, "reason"), 300);
+        var e = Check(new RoomEvent { T = EventTypes.TaskDrop, TaskId = t.Id, Reason = reason, Human = true });
+        return await ConfirmAsync($"Drop {t.Id} '{Line(t.Title, 120)}'? Reason: {reason}", EmptySchema,
+            $"dcw drop {t.Id} {Quote(reason, 300)}", elicit, _ => PostHumanAsync(s, e, $"Dropped {t.Id}.", ct), ct);
+    }
+
+    private static string? Shown(string field, string? value, int max)
+    {
+        if (value is null) return null;
+        var shown = Line(value, int.MaxValue);
+        return shown.Length <= max ? shown : throw new ToolException($"{field} must be at most {max} characters");
+    }
+
+    private static async Task<string> EditAsync(IRoomSession s, JsonElement a, Elicit elicit, CancellationToken ct)
+    {
+        var t = Existing(s, String(a, "taskId"));
+        var title = Shown("title", OptString(a, "title"), 120);
+        var detail = Shown("detail", OptString(a, "detail"), 200);
+        var lane = Shown("lane", OptString(a, "lane"), 40);
+        var prio = OptInt(a, "prio");
+        var deps = OptStrings(a, "deps");
+        Shown("deps", deps is null ? null : string.Join(", ", deps), 200);
+        var e = Check(new RoomEvent { T = EventTypes.TaskEdit, TaskId = t.Id, Title = title, Detail = detail, Lane = lane, Prio = prio, Deps = deps, Human = true });
+        var lines = new List<string>();
+        if (title is not null) lines.Add($"title: {Line(t.Title, 120)} → {Line(title, 120)}");
+        if (detail is not null) lines.Add($"detail: {Line(t.Detail, 200)} → {Line(detail, 200)}");
+        if (lane is not null) lines.Add($"lane: {Line(t.Lane, 40)} → {Line(lane, 40)}");
+        if (prio is not null) lines.Add($"prio: {t.Prio} → {prio}");
+        if (deps is not null) lines.Add($"deps: {Line(string.Join(", ", t.Deps), 200)} → {Line(string.Join(", ", deps), 200)}");
+        var cli = $"dcw edit {t.Id}"
+            + (title is null ? "" : $" --title {Quote(title, 120)}")
+            + (prio is null ? "" : $" --prio {prio}")
+            + (lane is null ? "" : $" --lane {Quote(lane, 40)}");
+        var message = $"Edit {t.Id} '{Line(t.Title, 120)}'?" + string.Concat(lines.Select(l => "\n" + l));
+        return await ConfirmAsync(message, EmptySchema, cli, elicit, _ => PostHumanAsync(s, e, $"Edited {t.Id}.", ct), ct);
+    }
+
+    private static string RequireTarget(JsonElement a)
+    {
+        var target = String(a, "target");
+        return Commands.TargetRx().IsMatch(target) ? target : throw new ToolException("The target must be *, a person, or person/slot.");
+    }
+
+    private static async Task<string> PauseAsync(IRoomSession s, JsonElement a, Elicit elicit, CancellationToken ct)
+    {
+        var target = RequireTarget(a);
+        if (target == s.Self.Sender) throw new ToolException("Use pause_self to pause this session.");
+        var e = Check(new RoomEvent { T = EventTypes.Pause, Target = target, Human = true });
+        return await ConfirmAsync($"Pause {target}?", EmptySchema, $"dcw pause {target}", elicit, _ => PostHumanAsync(s, e, $"Paused {target}.", ct), ct);
+    }
+
+    private static async Task<string> ResumeSessionAsync(IRoomSession s, JsonElement a, Elicit elicit, CancellationToken ct)
+    {
+        var target = RequireTarget(a);
+        var e = Check(new RoomEvent { T = EventTypes.Resume, Target = target, Human = true });
+        return await ConfirmAsync($"Resume {target}?", EmptySchema, $"dcw resume {target}", elicit, _ => PostHumanAsync(s, e, $"Resumed {target}.", ct), ct);
     }
 }
