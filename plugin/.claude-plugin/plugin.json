@@ -1,0 +1,14 @@
+{
+  "name": "dotcowork",
+  "version": "0.1.0",
+  "description": "E2E-encrypted coordination room for Claude Code sessions: lane-aware task backlog, first-claim-wins file claims, keep-going loop.",
+  "license": "Apache-2.0",
+  "mcpServers": {
+    "dotcowork": {
+      "command": "${CLAUDE_PLUGIN_ROOT}/bin/dcw",
+      "args": [
+        "mcp"
+      ]
+    }
+  }
+}

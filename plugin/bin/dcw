@@ -1,0 +1,25 @@
+#!/bin/sh
+dir=$(cd "$(dirname "$0")" && pwd)
+if [ "${OS:-}" = "Windows_NT" ]; then
+  plat=win32-x64
+  ext=.exe
+else
+  case "$(uname -s)" in
+    Darwin) os=darwin ;;
+    Linux) os=linux ;;
+    *) os=$(uname -s | tr '[:upper:]' '[:lower:]') ;;
+  esac
+  case "$(uname -m)" in
+    arm64|aarch64) arch=arm64 ;;
+    x86_64|amd64) arch=x64 ;;
+    *) arch=$(uname -m) ;;
+  esac
+  plat=$os-$arch
+  ext=
+fi
+bin="$dir/dcw-$plat$ext"
+if [ -x "$bin" ]; then
+  exec "$bin" "$@"
+fi
+echo "dw-agents: no binary for $plat" >&2
+exit 0
